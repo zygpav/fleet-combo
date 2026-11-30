@@ -2780,6 +2780,9 @@ static FnPage24 SOH_StoryHyrulePage = nullptr;
 static FnItemPath SOH_ItemIconPath = nullptr;
 static FnItemPath SOH_ItemNamePath = nullptr;
 static FnSetForeignProviderMM MM_SetForeignProvider = nullptr;
+// Hyrule gear worn in Termina (boots | tunic << 4), kept with the slot as combo.story.termGear.
+static FnGetInt MM_StoryGetTermGear = nullptr;
+static FnSetInt MM_StorySetTermGear = nullptr;
 // Only the bound story slot's MM save, and only while it is the one resident in 2ship.
 static int Story_MMInventory(unsigned char* out48) {
     if (g_StorySlot < 0 || g_MmSaveInMemorySlot != g_StorySlot || !MM_StoryInventory)
@@ -2857,6 +2860,17 @@ static void Story_Bind(int fileNum, bool on) {
         else
             MM_SetForeignProvider(nullptr, nullptr, nullptr);
     }
+    if (MM_StorySetTermGear) {
+        int gear = 0;
+        if (on && ComboIsValidSlot(fileNum)) {
+            std::lock_guard<std::mutex> lk(g_containerMutex);
+            auto& c = LoadOrCreateContainer(fileNum);
+            gear = c.value("combo", nlohmann::json::object())
+                       .value("story", nlohmann::json::object())
+                       .value("termGear", 0);
+        }
+        MM_StorySetTermGear(gear);
+    }
     if (SOH_SetStoryMode)
         SOH_SetStoryMode(on ? 1 : 0);
     if (MM_SetStoryMode)
@@ -2885,6 +2899,8 @@ static void Story_HandOff(int fileNum, int leaving) {
         if (out.version != 0)
             ComboStory::Merge(rec, out);
         story["shared"] = StorySharedToJson(rec);
+        if (leaving == ComboRando::GAME_MM && MM_StoryGetTermGear)
+            story["termGear"] = MM_StoryGetTermGear();
         if (leaving == ComboRando::GAME_OOT && SOH_StoryDepartureEntrance) {
             const int e = SOH_StoryDepartureEntrance();
             if (e >= 0)
@@ -2912,6 +2928,19 @@ static void Story_HandOff(int fileNum, int leaving) {
     std::cout << "[ComboShip] story hand-off from " << (leaving == ComboRando::GAME_OOT ? "OOT" : "MM")
               << " (slot " << fileNum << ", hearts " << rec.health << "/" << rec.healthCapacity << ", rupees "
               << rec.rupees << ")" << std::endl;
+}
+
+// The Hyrule gear Link wears in Termina, kept whichever way the MM session ended.
+static void Story_SaveTermGear(int fileNum) {
+    if (g_StorySlot < 0 || fileNum != g_StorySlot || !MM_StoryGetTermGear)
+        return;
+    std::lock_guard<std::mutex> lk(g_containerMutex);
+    auto& c = LoadOrCreateContainer(fileNum);
+    const int gear = MM_StoryGetTermGear();
+    if (c["combo"]["story"].value("termGear", 0) != gear) {
+        c["combo"]["story"]["termGear"] = gear;
+        FlushContainer(fileNum);
+    }
 }
 
 // A new Normal-quest OoT file: mark the slot a story file. Its MM save is made on the first trip.
@@ -3338,6 +3367,8 @@ int main(int argc, char** argv) {
     SOH_ItemIconPath = (FnItemPath)GetSym(sohModule, "SOH_ItemIconPath");
     SOH_ItemNamePath = (FnItemPath)GetSym(sohModule, "SOH_ItemNamePath");
     MM_SetForeignProvider = (FnSetForeignProviderMM)GetSym(mmModule, "MM_SetForeignProvider");
+    MM_StoryGetTermGear = (FnGetInt)GetSym(mmModule, "MM_StoryGetTermGear");
+    MM_StorySetTermGear = (FnSetInt)GetSym(mmModule, "MM_StorySetTermGear");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");
@@ -3907,6 +3938,7 @@ int main(int argc, char** argv) {
                 ComboAnchor::SetActiveGame(0);                 // route Anchor back to OOT, deactivate MM's adapter
                 Combo_SetForegroundGame(ComboRando::GAME_OOT); // hide MM trackers, restore OOT's
                 if (g_PendingMMFileNum >= 0) {
+                    Story_SaveTermGear(g_PendingMMFileNum);
                     if (g_mmReturnKind == 0) {
                         // Portal return: the player is continuing in OOT, so that's where a reload goes.
                         // A reset or owl-save quit ends the session in MM — leave lastGame alone.

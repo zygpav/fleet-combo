@@ -11,12 +11,14 @@
 #include "ComboExport.h"
 #include <libultraship/libultraship.h>
 #include "2s2h/GameInteractor/GameInteractor.h"
+#include "2s2h/BenPort.h"
 
 extern "C" {
 #include <variables.h>
 #include <functions.h>
 #include <macros.h>
 #include "overlays/kaleido_scope/ovl_kaleido_scope/z_kaleido_scope.h"
+#include "interface/parameter_static/parameter_static.h"
 extern int gComboStoryMode;
 }
 
@@ -40,9 +42,165 @@ s16 sSavedPoint = 0;
 s16 sSavedX = 0;
 s16 sSavedY = 0;
 
-// Nothing from Hyrule works in Termina yet (later stages port them one by one).
-bool UsableHere(int /*ootItem*/) {
-    return false;
+// --- Hyrule gear worn in Termina ---------------------------------------------------------------------------
+// OoT item ids (soh/include/z64item.h).
+constexpr int kOoTTunicKokiri = 0x41;
+constexpr int kOoTTunicGoron = 0x42;
+constexpr int kOoTTunicZora = 0x43;
+constexpr int kOoTBootsKokiri = 0x44;
+constexpr int kOoTBootsIron = 0x45;
+constexpr int kOoTBootsHover = 0x46;
+
+enum TermBoots { TERM_BOOTS_NORMAL, TERM_BOOTS_IRON, TERM_BOOTS_HOVER };
+enum TermTunic { TERM_TUNIC_KOKIRI, TERM_TUNIC_GORON, TERM_TUNIC_ZORA };
+int sTermBoots = TERM_BOOTS_NORMAL;
+int sTermTunic = TERM_TUNIC_KOKIRI;
+
+// What works in Termina so far: the tunics (Link's tunic takes their colour) and the Kokiri and Hover
+// Boots. Iron Boots, weapons and the rest follow in later stages.
+bool UsableHere(int ootItem) {
+    switch (ootItem) {
+        case kOoTTunicKokiri:
+        case kOoTTunicGoron:
+        case kOoTTunicZora:
+        case kOoTBootsKokiri:
+        case kOoTBootsHover:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool IsWorn(int ootItem) {
+    switch (ootItem) {
+        case kOoTTunicKokiri:
+            return sTermTunic == TERM_TUNIC_KOKIRI;
+        case kOoTTunicGoron:
+            return sTermTunic == TERM_TUNIC_GORON;
+        case kOoTTunicZora:
+            return sTermTunic == TERM_TUNIC_ZORA;
+        case kOoTBootsKokiri:
+            return sTermBoots == TERM_BOOTS_NORMAL;
+        case kOoTBootsIron:
+            return sTermBoots == TERM_BOOTS_IRON;
+        case kOoTBootsHover:
+            return sTermBoots == TERM_BOOTS_HOVER;
+        default:
+            return false;
+    }
+}
+
+// Human Link's tunic colour, through the same display-list patch points as 2ship's Human Tunic cosmetic
+// (2s2h/BenGui/CosmeticEditor.cpp). A tunic colour the player picked in the cosmetic editor wins.
+Gfx sStoryTunic[] = {
+    gsDPSetPrimColor(0, 0, 0, 0, 0, 0),
+    gsDPPipeSync(),
+    gsSPEndDisplayList(),
+};
+struct TunicPatch {
+    const char* dl;
+    const char* name;
+    int index;
+};
+const TunicPatch kTunicPatches[] = {
+    { "objects/object_link_child/gLinkHumanWaistDL", "storyTunic", 5 },
+    { "objects/object_link_child/gLinkHumanRightThighDL", "storyTunic", 10 },
+    { "objects/object_link_child/gLinkHumanLeftThighDL", "storyTunic", 10 },
+    { "objects/object_link_child/gLinkHumanHeadDL", "storyTunic", 92 },
+    { "objects/object_link_child/gLinkHumanHatDL", "storyTunic", 10 },
+    { "objects/object_link_child/gLinkHumanCollarDL", "storyTunic", 5 },
+    { "objects/object_link_child/gLinkHumanLeftShoulderDL", "storyTunic1", 10 },
+    { "objects/object_link_child/gLinkHumanLeftShoulderDL", "storyTunic2", 65 },
+    { "objects/object_link_child/gLinkHumanRightShoulderDL", "storyTunic1", 10 },
+    { "objects/object_link_child/gLinkHumanRightShoulderDL", "storyTunic2", 65 },
+    { "objects/object_link_child/gLinkHumanTorsoDL", "storyTunic", 5 },
+};
+bool sTunicPatched = false;
+
+void ApplyTunic() {
+    const bool userColour = CVarGetInteger("gCosmetic.Player.HumanTunic.Changed", 0) != 0;
+    const bool want = gComboStoryMode && sTermTunic != TERM_TUNIC_KOKIRI && !userColour;
+    if (want) {
+        // OoT's tunic colours (z_player_lib.c sTunicColors).
+        const u8 rgb[3][3] = { { 30, 105, 27 }, { 100, 20, 0 }, { 0, 60, 100 } };
+        sStoryTunic[0] = gsDPSetPrimColor(0, 0, rgb[sTermTunic][0], rgb[sTermTunic][1], rgb[sTermTunic][2], 255);
+        if (!sTunicPatched) {
+            for (const TunicPatch& p : kTunicPatches) {
+                ResourceMgr_PatchGfxByName(p.dl, p.name, p.index, gsSPDisplayList(sStoryTunic));
+            }
+            sTunicPatched = true;
+        }
+    } else if (sTunicPatched) {
+        for (const TunicPatch& p : kTunicPatches) {
+            ResourceMgr_UnpatchGfxByName(p.dl, p.name);
+        }
+        sTunicPatched = false;
+    }
+}
+
+// Hover Boots, as in OoT: stepping off solid ground, Link keeps his height for 19 frames before he falls.
+struct HoverState {
+    bool wasGrounded = false;
+    bool usedThisAir = false;
+    int timer = 0;
+    f32 y = 0.0f;
+} sHover;
+
+void HoverBootsUpdate(Actor* actor) {
+    Player* player = (Player*)actor;
+    const bool grounded = (actor->bgCheckFlags & BGCHECKFLAG_GROUND) != 0;
+    const bool eligible = gComboStoryMode && sTermBoots == TERM_BOOTS_HOVER &&
+                          player->transformation == PLAYER_FORM_HUMAN && player->csAction == PLAYER_CSACTION_NONE &&
+                          !(player->stateFlags1 & (PLAYER_STATE1_8000000 | PLAYER_STATE1_2000 | PLAYER_STATE1_4000 |
+                                                   PLAYER_STATE1_200000 | PLAYER_STATE1_DEAD));
+    if (!eligible || grounded) {
+        sHover.wasGrounded = grounded;
+        sHover.usedThisAir = false;
+        sHover.timer = 0;
+        return;
+    }
+    if (!sHover.usedThisAir && actor->velocity.y <= 0.0f) {
+        sHover.usedThisAir = true;
+        sHover.timer = 19;
+        sHover.y = actor->world.pos.y;
+    }
+    if (sHover.timer > 0) {
+        sHover.timer--;
+        actor->world.pos.y = sHover.y;
+        actor->velocity.y = 0.0f;
+    }
+}
+
+void RegisterGearHooks() {
+    static bool sDone = false;
+    if (sDone || GameInteractor::Instance == nullptr) {
+        return;
+    }
+    sDone = true;
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorUpdate>(ACTOR_PLAYER,
+                                                                                    [](Actor* actor) {
+                                                                                        HoverBootsUpdate(actor);
+                                                                                    });
+}
+
+// A on a piece of Hyrule gear puts it on (or back to the Kokiri tunic / normal boots).
+bool WearGear(int ootItem) {
+    switch (ootItem) {
+        case kOoTTunicKokiri:
+        case kOoTTunicGoron:
+        case kOoTTunicZora:
+            sTermTunic = ootItem - kOoTTunicKokiri;
+            ApplyTunic();
+            return true;
+        case kOoTBootsKokiri:
+            sTermBoots = TERM_BOOTS_NORMAL;
+            return true;
+        case kOoTBootsHover:
+            sTermBoots = (sTermBoots == TERM_BOOTS_HOVER) ? TERM_BOOTS_NORMAL : TERM_BOOTS_HOVER;
+            return true;
+        default:
+            return false;
+    }
 }
 
 int CursorItem(PauseContext* pauseCtx) {
@@ -59,6 +217,21 @@ extern "C" COMBO_EXPORT void MM_SetForeignProvider(FnPage page, FnPath icon, FnP
     sPage = page;
     sIconPath = icon;
     sNamePath = name;
+    RegisterGearHooks();
+}
+
+// The Hyrule gear Link wears in Termina: boots in the low nibble, tunic in the next. The launcher keeps it
+// with the slot (container combo.story.termGear) and hands it back when the slot is bound.
+extern "C" COMBO_EXPORT int MM_StoryGetTermGear(void) {
+    return (sTermBoots & 0xF) | ((sTermTunic & 0xF) << 4);
+}
+
+extern "C" COMBO_EXPORT void MM_StorySetTermGear(int gear) {
+    const int boots = gear & 0xF;
+    const int tunic = (gear >> 4) & 0xF;
+    sTermBoots = (boots <= TERM_BOOTS_HOVER) ? boots : TERM_BOOTS_NORMAL;
+    sTermTunic = (tunic <= TERM_TUNIC_ZORA) ? tunic : TERM_TUNIC_KOKIRI;
+    ApplyTunic();
 }
 
 extern "C" int Combo_MMForeignPageAvailable(void) {
@@ -166,10 +339,12 @@ extern "C" void Combo_MMForeignPageUpdate(PlayState* play) {
         Audio_PlaySfx(NA_SE_SY_CURSOR);
     }
 
-    // A or a C button on a Hyrule item: equipping comes with the item ports.
+    // A puts on Hyrule gear; anything not usable in Termina yet is refused.
     const int item = CursorItem(pauseCtx);
     if (item != kItemNone && CHECK_BTN_ANY(input->press.button, BTN_A | BTN_CLEFT | BTN_CDOWN | BTN_CRIGHT)) {
-        if (!UsableHere(item)) {
+        if (CHECK_BTN_ALL(input->press.button, BTN_A) && WearGear(item)) {
+            Audio_PlaySfx(NA_SE_SY_DECIDE);
+        } else {
             Audio_PlaySfx(NA_SE_SY_ERROR);
         }
     }
@@ -183,6 +358,16 @@ extern "C" void Combo_MMForeignPageDraw(PlayState* play) {
     }
 
     OPEN_DISPS(play->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    // The equipped outline (in Termina's own texture) behind the Hyrule gear Link is wearing.
+    for (int i = 0, j = 0; i < kSlots; i++, j += 4) {
+        if (sItems[i] != kItemNone && IsWorn(sItems[i])) {
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            gSPVertex(POLY_OPA_DISP++, (uintptr_t)&pauseCtx->itemVtx[j], 4, 0);
+            POLY_OPA_DISP = Gfx_DrawTexQuadIA8(POLY_OPA_DISP, gEquippedItemOutlineTex, 32, 32, 0);
+        }
+    }
     gDPPipeSync(POLY_OPA_DISP++);
     gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
     gSPComboRMPush(POLY_OPA_DISP++, "oot");
