@@ -2766,6 +2766,20 @@ static FnStorySetPending MM_StorySetPending = nullptr;
 static FnSetName MM_SetStoryPlayerName = nullptr;
 typedef void (*FnGetName8)(unsigned char*);
 static FnGetName8 SOH_StoryPlayerName = nullptr;
+// Story mode: each pause menu's other-world page reads the other game's inventory through these.
+typedef int (*FnInventory48)(unsigned char*);
+typedef const char* (*FnItemPath)(int);
+typedef void (*FnSetForeignProvider)(FnInventory48, FnItemPath, FnItemPath);
+static FnInventory48 MM_StoryInventory = nullptr;
+static FnItemPath MM_ItemIconPath = nullptr;
+static FnItemPath MM_ItemNamePath = nullptr;
+static FnSetForeignProvider SOH_SetForeignProvider = nullptr;
+// Only the bound story slot's MM save, and only while it is the one resident in 2ship.
+static int Story_MMInventory(unsigned char* out48) {
+    if (g_StorySlot < 0 || g_MmSaveInMemorySlot != g_StorySlot || !MM_StoryInventory)
+        return 0;
+    return MM_StoryInventory(out48);
+}
 
 static nlohmann::json StorySharedToJson(const ComboStoryShared& s) {
     return nlohmann::json{
@@ -2825,6 +2839,12 @@ static bool Story_IsSlot(int fileNum) {
 // Bind (or unbind) story mode in both games for the slot OoT just loaded/created.
 static void Story_Bind(int fileNum, bool on) {
     g_StorySlot = on ? fileNum : -1;
+    if (SOH_SetForeignProvider) {
+        if (on && MM_StoryInventory && MM_ItemIconPath)
+            SOH_SetForeignProvider(&Story_MMInventory, MM_ItemIconPath, MM_ItemNamePath);
+        else
+            SOH_SetForeignProvider(nullptr, nullptr, nullptr);
+    }
     if (SOH_SetStoryMode)
         SOH_SetStoryMode(on ? 1 : 0);
     if (MM_SetStoryMode)
@@ -3298,6 +3318,10 @@ int main(int argc, char** argv) {
     MM_StorySetPending = (FnStorySetPending)GetSym(mmModule, "MM_StorySetPending");
     MM_SetStoryPlayerName = (FnSetName)GetSym(mmModule, "MM_SetStoryPlayerName");
     SOH_StoryPlayerName = (FnGetName8)GetSym(sohModule, "SOH_StoryPlayerName");
+    MM_StoryInventory = (FnInventory48)GetSym(mmModule, "MM_StoryInventory");
+    MM_ItemIconPath = (FnItemPath)GetSym(mmModule, "MM_ItemIconPath");
+    MM_ItemNamePath = (FnItemPath)GetSym(mmModule, "MM_ItemNamePath");
+    SOH_SetForeignProvider = (FnSetForeignProvider)GetSym(sohModule, "SOH_SetForeignProvider");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");

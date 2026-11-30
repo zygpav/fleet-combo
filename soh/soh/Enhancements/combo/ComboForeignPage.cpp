@@ -1,0 +1,310 @@
+// ComboShip Story mode: the "Termina" side of Hyrule's Select Item page.
+//
+// On a story file, L (Z with the GameCube page switcher) flips the Select Item page between Link's
+// Hyrule items and what he carries from Termina: Majora's Mask's own items (Powder Keg, Pictograph Box,
+// Great Fairy's Sword, the three trade slots) on the top row, and the 24 masks below, in the mask page's
+// order. The icons and names are Majora's Mask's, drawn from mm.o2r inside a combo resource bracket.
+//
+// What Link owns comes from the slot's Majora's Mask save (resident in 2ship) through a provider the
+// launcher hands in (SOH_SetForeignProvider). Items that don't work in Hyrule yet are drawn greyed;
+// choosing one plays the refusal sound.
+#ifdef COMBO_BUILD
+
+#include "ComboExport.h"
+#include <libultraship/libultraship.h>
+#include <algorithm>
+#include <cstring>
+
+extern "C" {
+#include "z64.h"
+#include "macros.h"
+#include "functions.h"
+#include "variables.h"
+#include "overlays/misc/ovl_kaleido_scope/z_kaleido_scope.h"
+extern int gComboStoryMode;
+}
+
+namespace {
+
+typedef int (*FnInventory)(unsigned char* out48);
+typedef const char* (*FnPath)(int item);
+
+FnInventory sInventory = nullptr;
+FnPath sIconPath = nullptr;
+FnPath sNamePath = nullptr;
+
+constexpr int kCols = 6;
+constexpr int kRows = 5;
+constexpr int kSlots = kCols * kRows;
+constexpr int kIcon = 24;    // drawn size (the 32x32 icon scaled down so five rows fit the page)
+constexpr int kStepX = 32;   // same column pitch as the Hyrule page
+constexpr int kStepY = 26;
+constexpr int kLeft = -96;   // page-local, like pauseCtx->itemVtx
+constexpr int kTop = 64;
+
+// Majora's Mask inventory slots shown on the top row (SLOT_* in mm/include/z64item.h).
+constexpr int kTopRowSlots[kCols] = {
+    0x0C, // SLOT_POWDER_KEG
+    0x0D, // SLOT_PICTOGRAPH_BOX
+    0x10, // SLOT_SWORD_GREAT_FAIRY
+    0x05, // SLOT_TRADE_DEED
+    0x0B, // SLOT_TRADE_KEY_MAMA
+    0x11, // SLOT_TRADE_COUPLE
+};
+constexpr int kMaskSlotBase = 0x18; // SLOT_MASK_POSTMAN: the 24 masks follow in mask-page order
+constexpr unsigned char kItemNone = 0xFF;
+
+bool sActive = false;
+int sCursor = 0;
+unsigned char sInv[48];
+bool sInvValid = false;
+
+int SlotItem(int slot) {
+    if (!sInvValid || slot < 0 || slot >= kSlots) {
+        return kItemNone;
+    }
+    const int row = slot / kCols;
+    const int col = slot % kCols;
+    const int invSlot = (row == 0) ? kTopRowSlots[col] : (kMaskSlotBase + (row - 1) * kCols + col);
+    return sInv[invSlot];
+}
+
+// Nothing from Termina works in Hyrule yet (later stages port them one by one).
+bool UsableHere(int /*mmItem*/) {
+    return false;
+}
+
+void Refresh() {
+    sInvValid = sInventory != nullptr && sInventory(sInv) != 0;
+}
+
+void SetQuad(Vtx* v, int x, int y, int w, int h, int texW, int texH) {
+    for (int i = 0; i < 4; i++) {
+        v[i].v.ob[2] = 0;
+        v[i].v.flag = 0;
+        v[i].v.tc[0] = v[i].v.tc[1] = 0;
+        v[i].v.cn[0] = v[i].v.cn[1] = v[i].v.cn[2] = v[i].v.cn[3] = 255;
+    }
+    v[0].v.ob[0] = v[2].v.ob[0] = x;
+    v[1].v.ob[0] = v[3].v.ob[0] = x + w;
+    v[0].v.ob[1] = v[1].v.ob[1] = y;
+    v[2].v.ob[1] = v[3].v.ob[1] = y - h;
+    v[1].v.tc[0] = v[3].v.tc[0] = texW << 5;
+    v[2].v.tc[1] = v[3].v.tc[1] = texH << 5;
+}
+
+void SlotPos(PauseContext* pauseCtx, int slot, int* x, int* y) {
+    *x = kLeft + (slot % kCols) * kStepX + (kStepX - kIcon) / 2;
+    *y = kTop - (slot / kCols) * kStepY + pauseCtx->offsetY;
+}
+
+void UpdateCursor(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    Input* input = &play->state.input[0];
+    const int old = sCursor;
+    int col = sCursor % kCols;
+    int row = sCursor / kCols;
+
+    if (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_LEFT) {
+        if (pauseCtx->stickRelX > 30) {
+            pauseCtx->cursorSpecialPos = 0;
+            pauseCtx->nameDisplayTimer = 0;
+            sCursor = row * kCols;
+            Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        }
+        return;
+    }
+    if (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_RIGHT) {
+        if (pauseCtx->stickRelX < -30) {
+            pauseCtx->cursorSpecialPos = 0;
+            pauseCtx->nameDisplayTimer = 0;
+            sCursor = row * kCols + kCols - 1;
+            Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        }
+        return;
+    }
+
+    if (pauseCtx->stickRelX < -30) {
+        if (col == 0) {
+            KaleidoScope_MoveCursorToSpecialPos(play, PAUSE_CURSOR_PAGE_LEFT);
+            return;
+        }
+        col--;
+    } else if (pauseCtx->stickRelX > 30) {
+        if (col == kCols - 1) {
+            KaleidoScope_MoveCursorToSpecialPos(play, PAUSE_CURSOR_PAGE_RIGHT);
+            return;
+        }
+        col++;
+    }
+    if (pauseCtx->stickRelY > 30) {
+        row = (row + kRows - 1) % kRows;
+    } else if (pauseCtx->stickRelY < -30) {
+        row = (row + 1) % kRows;
+    }
+    sCursor = row * kCols + col;
+    if (sCursor != old) {
+        pauseCtx->nameDisplayTimer = 0;
+        Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                             &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+    }
+
+    // A or a C button on a Termina item: equipping comes with the item ports.
+    const int item = SlotItem(sCursor);
+    if (item != kItemNone && CHECK_BTN_ANY(input->press.button, BTN_A | BTN_CLEFT | BTN_CDOWN | BTN_CRIGHT)) {
+        if (!UsableHere(item)) {
+            Audio_PlaySfxGeneral(NA_SE_SY_ERROR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        }
+    }
+}
+
+} // namespace
+
+extern "C" COMBO_EXPORT void SOH_SetForeignProvider(FnInventory inventory, FnPath icon, FnPath name) {
+    sInventory = inventory;
+    sIconPath = icon;
+    sNamePath = name;
+}
+
+// The page exists on story files once the provider is in (the launcher only hands it in for story slots).
+extern "C" int Combo_ForeignPageAvailable(void) {
+    return gComboStoryMode && sInventory != nullptr && sIconPath != nullptr;
+}
+
+extern "C" int Combo_ForeignPageActive(void) {
+    if (sActive && !Combo_ForeignPageAvailable()) {
+        sActive = false;
+    }
+    return sActive ? 1 : 0;
+}
+
+// Called by the pause menu: L on Select Item flips between the Hyrule and the Termina side.
+extern "C" void Combo_ForeignPageToggle(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    sActive = !sActive;
+    if (sActive) {
+        Refresh();
+        pauseCtx->cursorItem[PAUSE_ITEM] = PAUSE_ITEM_NONE; // no Hyrule name or equip hints over Termina
+    } else {
+        const int slot = pauseCtx->cursorPoint[PAUSE_ITEM];
+        pauseCtx->cursorSlot[PAUSE_ITEM] = slot;
+        pauseCtx->cursorItem[PAUSE_ITEM] =
+            (gSaveContext.inventory.items[slot] != ITEM_NONE) ? gSaveContext.inventory.items[slot] : PAUSE_ITEM_NONE;
+    }
+    pauseCtx->cursorSpecialPos = 0;
+    pauseCtx->nameDisplayTimer = 0;
+    Audio_PlaySfxGeneral(NA_SE_SY_WIN_OPEN, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+}
+
+// The pause menu closed or opened: always start on the Hyrule side.
+extern "C" void Combo_ForeignPageReset(void) {
+    sActive = false;
+}
+
+// Draws (and, while it has the cursor, updates) the Termina side in place of KaleidoScope_DrawItemSelect.
+extern "C" void Combo_ForeignPageDraw(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+
+    pauseCtx->cursorColorSet = 0;
+    pauseCtx->nameColorSet = 0;
+    if ((pauseCtx->state == 6) && (pauseCtx->unk_1E4 == 0) && (pauseCtx->pageIndex == PAUSE_ITEM)) {
+        pauseCtx->cursorItem[PAUSE_ITEM] = PAUSE_ITEM_NONE;
+        UpdateCursor(play);
+        if (pauseCtx->cursorSpecialPos == 0) {
+            pauseCtx->cursorColorSet = 4;
+        }
+    }
+
+    Vtx* vtx = (Vtx*)Graph_Alloc(gfxCtx, (kSlots + 1) * 4 * sizeof(Vtx));
+    for (int i = 0; i < kSlots; i++) {
+        int x;
+        int y;
+        SlotPos(pauseCtx, i, &x, &y);
+        SetQuad(&vtx[i * 4], x, y, kIcon, kIcon, 32, 32);
+    }
+    // The cursor frame is sized for a 28px icon: anchor it 2px outside this slot's 24px icon.
+    {
+        int x;
+        int y;
+        SlotPos(pauseCtx, sCursor, &x, &y);
+        SetQuad(&vtx[kSlots * 4], x - 2, y + 2, 28, 28, 32, 32);
+    }
+
+    OPEN_DISPS(gfxCtx);
+
+    Gfx_SetupDL_42Opa(gfxCtx);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+
+    if (sInvValid && sIconPath != nullptr) {
+        gSPComboRMPush(POLY_OPA_DISP++, "mm");
+        for (int i = 0; i < kSlots; i++) {
+            const int item = SlotItem(i);
+            if (item == kItemNone) {
+                continue;
+            }
+            const char* icon = sIconPath(item);
+            if (icon == nullptr) {
+                continue;
+            }
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            gSPVertex(POLY_OPA_DISP++, &vtx[i * 4], 4, 0);
+            const bool grey = !UsableHere(item);
+            if (grey) {
+                gDPSetGrayscaleColor(POLY_OPA_DISP++, 109, 109, 109, 255);
+                gSPGrayscale(POLY_OPA_DISP++, true);
+            }
+            gDPLoadTextureBlock(POLY_OPA_DISP++, icon, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0,
+                                G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
+                                G_TX_NOLOD, G_TX_NOLOD);
+            gSP1Quadrangle(POLY_OPA_DISP++, 0, 2, 3, 1, 0);
+            if (grey) {
+                gSPGrayscale(POLY_OPA_DISP++, false);
+            }
+        }
+        gSPComboRMPop(POLY_OPA_DISP++);
+    }
+
+    CLOSE_DISPS(gfxCtx);
+
+    if (pauseCtx->cursorSpecialPos == 0) {
+        KaleidoScope_SetCursorVtx(pauseCtx, kSlots * 4, vtx);
+        KaleidoScope_DrawCursor(play, PAUSE_ITEM);
+    }
+}
+
+// The info panel's item name, for the Termina side (Majora's Mask's IA4 128x16 name textures). Returns
+// nonzero when it drew, so the Hyrule name code is skipped.
+extern "C" int Combo_ForeignPageDrawName(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    if (!Combo_ForeignPageActive() || pauseCtx->pageIndex != PAUSE_ITEM) {
+        return 0;
+    }
+    const int item = SlotItem(sCursor);
+    if (pauseCtx->state != 6 || pauseCtx->unk_1E4 != 0 || pauseCtx->cursorSpecialPos != 0 || item == kItemNone ||
+        sNamePath == nullptr) {
+        return 1; // the Termina side owns the panel: nothing named here
+    }
+    const char* name = sNamePath(item);
+    if (name == nullptr) {
+        return 1;
+    }
+
+    OPEN_DISPS(play->state.gfxCtx);
+    pauseCtx->infoPanelVtx[16].v.ob[0] = pauseCtx->infoPanelVtx[18].v.ob[0] = -63;
+    pauseCtx->infoPanelVtx[17].v.ob[0] = pauseCtx->infoPanelVtx[19].v.ob[0] = pauseCtx->infoPanelVtx[16].v.ob[0] + 128;
+    pauseCtx->infoPanelVtx[17].v.tc[0] = pauseCtx->infoPanelVtx[19].v.tc[0] = 0x1000;
+    gSPVertex(POLY_OPA_DISP++, &pauseCtx->infoPanelVtx[16], 4, 0);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
+    gSPComboRMPush(POLY_OPA_DISP++, "mm");
+    POLY_OPA_DISP = KaleidoScope_QuadTextureIA4(POLY_OPA_DISP, (void*)name, 128, 16, 0);
+    gSPComboRMPop(POLY_OPA_DISP++);
+    CLOSE_DISPS(play->state.gfxCtx);
+    return 1;
+}
+
+#endif // COMBO_BUILD

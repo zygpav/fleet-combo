@@ -21,6 +21,8 @@ s32 Map_CurRoomHasMapI(PlayState* play);
 void Combo_MMOpenOwlMap(PlayState* play);
 void Combo_RequestCrossSwitch(int ootEntrance);
 extern u32 sOcarinaAvailableSongFlags;
+void Kaleido_LoadItemNameStatic(void** segment, u32 texIndex);
+
 }
 
 // 1 = the slot being played is a story file. Pushed by the launcher before every MM boot/resume.
@@ -329,6 +331,38 @@ extern "C" void Combo_MMStoryCreateSave(int fileNum) {
     gSaveContext.save.shipSaveInfo.saveType = SAVETYPE_VANILLA;
     // No OnSaveInit: its only listener is the randomizer's file setup, which a story save must not get.
     SaveManager_SaveCurrentForCombo();
+}
+
+// --- What Hyrule's pause menu shows on its Termina side (soh ComboForeignPage.cpp) -----------------------
+
+// The whole 48-slot inventory (24 items, then 24 masks) of the save in gSaveContext. The launcher only
+// calls this while this slot's save is the resident one.
+extern "C" COMBO_EXPORT int MM_StoryInventory(unsigned char* out48) {
+    if (out48 == nullptr || gSaveContext.fileNum > 2) {
+        return 0;
+    }
+    for (int i = 0; i < 48; i++) {
+        out48[i] = gSaveContext.save.saveInfo.inventory.items[i];
+    }
+    return 1;
+}
+
+// Majora's Mask's 32x32 RGBA32 icon for an item ("__OTR__icon_item_static_yar/...").
+extern "C" COMBO_EXPORT const char* MM_ItemIconPath(int item) {
+    if (item < 0 || item >= ITEM_MASK_GIANT + 1) {
+        return nullptr;
+    }
+    return (const char*)gItemIcons[item];
+}
+
+// Majora's Mask's IA4 128x16 item name (English) for the info panel.
+extern "C" COMBO_EXPORT const char* MM_ItemNamePath(int item) {
+    if (item < 0 || item >= ITEM_MASK_GIANT + 1) {
+        return nullptr;
+    }
+    void* path = nullptr;
+    Kaleido_LoadItemNameStatic(&path, (u32)item);
+    return (const char*)path;
 }
 
 #endif // COMBO_BUILD

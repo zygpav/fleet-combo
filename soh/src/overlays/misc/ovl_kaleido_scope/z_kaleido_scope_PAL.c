@@ -24,6 +24,18 @@
 #include "soh/Enhancements/kaleido.h"
 #include <soh_assets.h>
 #include <libultraship/bridge/consolevariablebridge.h>
+#ifdef COMBO_BUILD
+// ComboShip Story mode: the Termina side of Select Item (soh/Enhancements/combo/ComboForeignPage.cpp).
+int Combo_ForeignPageAvailable(void);
+int Combo_ForeignPageActive(void);
+void Combo_ForeignPageToggle(PlayState* play);
+void Combo_ForeignPageDraw(PlayState* play);
+int Combo_ForeignPageDrawName(PlayState* play);
+#define COMBO_DRAW_ITEM_SELECT(play) \
+    (Combo_ForeignPageActive() ? Combo_ForeignPageDraw(play) : KaleidoScope_DrawItemSelect(play))
+#else
+#define COMBO_DRAW_ITEM_SELECT(play) KaleidoScope_DrawItemSelect(play)
+#endif
 
 static void* sEquipmentFRATexs[] = {
     gPauseEquipment00FRATex, gPauseEquipment01Tex, gPauseEquipment02Tex, gPauseEquipment03Tex, gPauseEquipment04Tex,
@@ -1306,6 +1318,14 @@ void KaleidoScope_HandlePageToggles(PauseContext* pauseCtx, Input* input) {
         return;
     }
 
+#ifdef COMBO_BUILD
+    // Story mode: L (Z with the GameCube switcher) flips Select Item between Hyrule and Termina.
+    if ((pauseCtx->pageIndex == PAUSE_ITEM) && Combo_ForeignPageAvailable() &&
+        CHECK_BTN_ALL(input->press.button, Debug_BTN)) {
+        Combo_ForeignPageToggle(gPlayState);
+        return;
+    }
+#endif
     if (CHECK_BTN_ALL(input->press.button, BTN_R)) {
         KaleidoScope_SwitchPage(pauseCtx, 2);
         return;
@@ -1602,7 +1622,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
             POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx,
                                                           sSelectItemTexs[gSaveContext.language]);
 
-            KaleidoScope_DrawItemSelect(play);
+            COMBO_DRAW_ITEM_SELECT(play);
         }
 
         if (pauseCtx->pageIndex != PAUSE_EQUIP) {
@@ -1687,7 +1707,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                 POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx,
                                                               sSelectItemTexs[gSaveContext.language]);
 
-                KaleidoScope_DrawItemSelect(play);
+                COMBO_DRAW_ITEM_SELECT(play);
                 break;
 
             case PAUSE_MAP:
@@ -2163,6 +2183,11 @@ void KaleidoScope_DrawInfoPanel(PlayState* play) {
                       ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
     gDPSetEnvColor(POLY_OPA_DISP++, 20, 30, 40, 0);
 
+#ifdef COMBO_BUILD
+    if (Combo_ForeignPageDrawName(play)) {
+        // the Termina side of Select Item names its own items
+    } else
+#endif
     if ((pauseCtx->state == 6) && (pauseCtx->namedItem != PAUSE_ITEM_NONE) && (pauseCtx->nameDisplayTimer < WREG(89)) &&
         (!pauseCtx->unk_1E4 || (pauseCtx->unk_1E4 == 2) || ((pauseCtx->unk_1E4 >= 4) && (pauseCtx->unk_1E4 <= 7)) ||
          (pauseCtx->unk_1E4 == 8)) &&

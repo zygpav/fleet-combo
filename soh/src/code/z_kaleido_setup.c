@@ -122,6 +122,12 @@ void KaleidoSetup_Init(PlayState* play) {
     pauseCtx->cursorSpecialPos = 0;
 
     pauseCtx->randoQuestMode = 0;
+#ifdef COMBO_BUILD
+    {
+        void Combo_ForeignPageReset(void);
+        Combo_ForeignPageReset(); // Story mode: Select Item opens on the Hyrule side
+    }
+#endif
 
     View_Init(&pauseCtx->view, play->state.gfxCtx);
 }
