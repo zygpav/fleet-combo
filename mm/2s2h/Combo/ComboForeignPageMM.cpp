@@ -10,6 +10,7 @@
 
 #include "ComboExport.h"
 #include <libultraship/libultraship.h>
+#include "2s2h/GameInteractor/GameInteractor.h"
 
 extern "C" {
 #include <variables.h>
@@ -200,7 +201,7 @@ extern "C" void Combo_MMForeignPageDraw(PlayState* play) {
             gDPSetGrayscaleColor(POLY_OPA_DISP++, 109, 109, 109, 255);
             gSPGrayscale(POLY_OPA_DISP++, true);
         }
-        gSPVertex(POLY_OPA_DISP++, &pauseCtx->itemVtx[j + 0], 4, 0);
+        gSPVertex(POLY_OPA_DISP++, (uintptr_t)&pauseCtx->itemVtx[j + 0], 4, 0);
         KaleidoScope_DrawTexQuadRGBA32(play->state.gfxCtx, (TexturePtr)icon, 32, 32, 0);
         if (grey) {
             gSPGrayscale(POLY_OPA_DISP++, false);
@@ -229,7 +230,7 @@ extern "C" int Combo_MMForeignPageDrawName(PlayState* play) {
     pauseCtx->infoPanelVtx[16].v.ob[0] = pauseCtx->infoPanelVtx[18].v.ob[0] = -63;
     pauseCtx->infoPanelVtx[17].v.ob[0] = pauseCtx->infoPanelVtx[19].v.ob[0] = pauseCtx->infoPanelVtx[16].v.ob[0] + 128;
     pauseCtx->infoPanelVtx[17].v.tc[0] = pauseCtx->infoPanelVtx[19].v.tc[0] = 128 * (1 << 5);
-    gSPVertex(POLY_OPA_DISP++, &pauseCtx->infoPanelVtx[16], 4, 0);
+    gSPVertex(POLY_OPA_DISP++, (uintptr_t)&pauseCtx->infoPanelVtx[16], 4, 0);
     gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
     gSPComboRMPush(POLY_OPA_DISP++, "oot");
     POLY_OPA_DISP = Gfx_DrawTexQuad4b(POLY_OPA_DISP, (TexturePtr)name, G_IM_FMT_IA, 128, 16, 0);

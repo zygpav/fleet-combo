@@ -14,6 +14,7 @@
 #include <libultraship/libultraship.h>
 #include <algorithm>
 #include <cstring>
+#include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 
 extern "C" {
 #include "z64.h"
@@ -252,7 +253,7 @@ extern "C" void Combo_ForeignPageDraw(PlayState* play) {
                 continue;
             }
             gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
-            gSPVertex(POLY_OPA_DISP++, &vtx[i * 4], 4, 0);
+            gSPVertex(POLY_OPA_DISP++, (uintptr_t)&vtx[i * 4], 4, 0);
             const bool grey = !UsableHere(item);
             if (grey) {
                 gDPSetGrayscaleColor(POLY_OPA_DISP++, 109, 109, 109, 255);
@@ -298,7 +299,7 @@ extern "C" int Combo_ForeignPageDrawName(PlayState* play) {
     pauseCtx->infoPanelVtx[16].v.ob[0] = pauseCtx->infoPanelVtx[18].v.ob[0] = -63;
     pauseCtx->infoPanelVtx[17].v.ob[0] = pauseCtx->infoPanelVtx[19].v.ob[0] = pauseCtx->infoPanelVtx[16].v.ob[0] + 128;
     pauseCtx->infoPanelVtx[17].v.tc[0] = pauseCtx->infoPanelVtx[19].v.tc[0] = 0x1000;
-    gSPVertex(POLY_OPA_DISP++, &pauseCtx->infoPanelVtx[16], 4, 0);
+    gSPVertex(POLY_OPA_DISP++, (uintptr_t)&pauseCtx->infoPanelVtx[16], 4, 0);
     gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, 255);
     gSPComboRMPush(POLY_OPA_DISP++, "mm");
     POLY_OPA_DISP = KaleidoScope_QuadTextureIA4(POLY_OPA_DISP, (void*)name, 128, 16, 0);
