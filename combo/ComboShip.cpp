@@ -2774,6 +2774,9 @@ static FnInventory48 MM_StoryInventory = nullptr;
 static FnItemPath MM_ItemIconPath = nullptr;
 static FnItemPath MM_ItemNamePath = nullptr;
 static FnSetForeignProvider SOH_SetForeignProvider = nullptr;
+typedef void (*FnSetForeignMaskProvider)(FnItemPath);
+static FnSetForeignMaskProvider SOH_SetForeignMaskProvider = nullptr;
+static FnItemPath MM_MaskDLPath = nullptr;
 typedef int (*FnPage24)(unsigned char*);
 typedef void (*FnSetForeignProviderMM)(FnPage24, FnItemPath, FnItemPath);
 static FnPage24 SOH_StoryHyrulePage = nullptr;
@@ -2854,6 +2857,8 @@ static void Story_Bind(int fileNum, bool on) {
         else
             SOH_SetForeignProvider(nullptr, nullptr, nullptr);
     }
+    if (SOH_SetForeignMaskProvider)
+        SOH_SetForeignMaskProvider(on ? MM_MaskDLPath : nullptr);
     if (MM_SetForeignProvider) {
         if (on && SOH_StoryHyrulePage && SOH_ItemIconPath)
             MM_SetForeignProvider(SOH_StoryHyrulePage, SOH_ItemIconPath, SOH_ItemNamePath);
@@ -3361,8 +3366,10 @@ int main(int argc, char** argv) {
     SOH_StoryPlayerName = (FnGetName8)GetSym(sohModule, "SOH_StoryPlayerName");
     MM_StoryInventory = (FnInventory48)GetSym(mmModule, "MM_StoryInventory");
     MM_ItemIconPath = (FnItemPath)GetSym(mmModule, "MM_ItemIconPath");
+    MM_MaskDLPath = (FnItemPath)GetSym(mmModule, "MM_MaskDLPath");
     MM_ItemNamePath = (FnItemPath)GetSym(mmModule, "MM_ItemNamePath");
     SOH_SetForeignProvider = (FnSetForeignProvider)GetSym(sohModule, "SOH_SetForeignProvider");
+    SOH_SetForeignMaskProvider = (FnSetForeignMaskProvider)GetSym(sohModule, "SOH_SetForeignMaskProvider");
     SOH_StoryHyrulePage = (FnPage24)GetSym(sohModule, "SOH_StoryHyrulePage");
     SOH_ItemIconPath = (FnItemPath)GetSym(sohModule, "SOH_ItemIconPath");
     SOH_ItemNamePath = (FnItemPath)GetSym(sohModule, "SOH_ItemNamePath");

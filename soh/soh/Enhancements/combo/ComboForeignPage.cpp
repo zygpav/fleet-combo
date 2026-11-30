@@ -22,6 +22,7 @@ extern "C" {
 #include "functions.h"
 #include "variables.h"
 #include "overlays/misc/ovl_kaleido_scope/z_kaleido_scope.h"
+#include "textures/parameter_static/parameter_static.h"
 extern int gComboStoryMode;
 }
 
@@ -70,9 +71,62 @@ int SlotItem(int slot) {
     return sInv[invSlot];
 }
 
-// Nothing from Termina works in Hyrule yet (later stages port them one by one).
-bool UsableHere(int /*mmItem*/) {
-    return false;
+// --- Termina's masks worn in Hyrule ---------------------------------------------------------------------
+// Majora's Mask item ids (mm/include/z64item.h): the 24 masks run ITEM_MASK_DEKU (0x32)..ITEM_MASK_GIANT (0x49).
+constexpr int kMMMaskFirst = 0x32;
+constexpr int kMMMaskLast = 0x49;
+
+FnPath sMaskDLPath = nullptr;
+int sDrawnMask = kItemNone; // the Termina mask on Link's face
+
+// Masks both games have become Hyrule's own mask, with everything OoT does with it.
+int HyruleMaskFor(int mmItem) {
+    switch (mmItem) {
+        case 0x3A: return PLAYER_MASK_KEATON;
+        case 0x39: return PLAYER_MASK_BUNNY;
+        case 0x33: return PLAYER_MASK_GORON;
+        case 0x34: return PLAYER_MASK_ZORA;
+        case 0x36: return PLAYER_MASK_TRUTH;
+        default: return PLAYER_MASK_NONE;
+    }
+}
+
+bool IsMask(int mmItem) {
+    return mmItem >= kMMMaskFirst && mmItem <= kMMMaskLast;
+}
+
+// What works in Hyrule so far: wearing the masks (child Link only; adult Link has no mask fit).
+bool UsableHere(int mmItem) {
+    return IsMask(mmItem) && !LINK_IS_ADULT &&
+           (HyruleMaskFor(mmItem) != PLAYER_MASK_NONE || sMaskDLPath != nullptr);
+}
+
+bool IsWorn(PlayState* play, int mmItem) {
+    if (!IsMask(mmItem) || sDrawnMask != mmItem) {
+        return false;
+    }
+    const int hyrule = HyruleMaskFor(mmItem);
+    if (hyrule == PLAYER_MASK_NONE) {
+        return true;
+    }
+    Player* player = GET_PLAYER(play);
+    return player != nullptr && player->currentMask == hyrule;
+}
+
+// A on a mask: put it on, or take it off if Link is wearing it.
+void WearMask(PlayState* play, int mmItem) {
+    Player* player = GET_PLAYER(play);
+    if (player == nullptr) {
+        return;
+    }
+    if (IsWorn(play, mmItem)) {
+        player->currentMask = PLAYER_MASK_NONE;
+        sDrawnMask = kItemNone;
+    } else {
+        player->currentMask = HyruleMaskFor(mmItem); // NONE for a mask drawn from Termina's model
+        sDrawnMask = mmItem;
+    }
+    gSaveContext.ship.maskMemory = player->currentMask;
 }
 
 void Refresh() {
@@ -152,10 +206,14 @@ void UpdateCursor(PlayState* play) {
                              &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
     }
 
-    // A or a C button on a Termina item: equipping comes with the item ports.
+    // A wears a mask; anything else is not usable in Hyrule yet.
     const int item = SlotItem(sCursor);
     if (item != kItemNone && CHECK_BTN_ANY(input->press.button, BTN_A | BTN_CLEFT | BTN_CDOWN | BTN_CRIGHT)) {
-        if (!UsableHere(item)) {
+        if (CHECK_BTN_ALL(input->press.button, BTN_A) && IsMask(item) && UsableHere(item)) {
+            WearMask(play, item);
+            Audio_PlaySfxGeneral(NA_SE_PL_CHANGE_ARMS, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        } else {
             Audio_PlaySfxGeneral(NA_SE_SY_ERROR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
                                  &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
         }
@@ -168,6 +226,43 @@ extern "C" COMBO_EXPORT void SOH_SetForeignProvider(FnInventory inventory, FnPat
     sInventory = inventory;
     sIconPath = icon;
     sNamePath = name;
+}
+
+extern "C" COMBO_EXPORT void SOH_SetForeignMaskProvider(FnPath maskDL) {
+    sMaskDLPath = maskDL;
+}
+
+// Player_PostLimbDrawGameplay, head limb: a Termina mask Hyrule has no model for, drawn from Majora's Mask's
+// mask display list on the head's matrix.
+extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
+    if (sDrawnMask == kItemNone) {
+        return;
+    }
+    if (!gComboStoryMode || LINK_IS_ADULT) {
+        sDrawnMask = kItemNone;
+        return;
+    }
+    const int hyrule = HyruleMaskFor(sDrawnMask);
+    if (hyrule != PLAYER_MASK_NONE) {
+        if (player->currentMask != hyrule) {
+            sDrawnMask = kItemNone; // taken off (or swapped) the Hyrule way
+        }
+        return; // Hyrule draws its own model
+    }
+    if (player->currentMask != PLAYER_MASK_NONE) {
+        sDrawnMask = kItemNone; // a Hyrule mask went on over it
+        return;
+    }
+    const char* dl = (sMaskDLPath != nullptr) ? sMaskDLPath(sDrawnMask) : nullptr;
+    if (dl == nullptr) {
+        return;
+    }
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPComboRMPush(POLY_OPA_DISP++, "mm");
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)dl);
+    gSPComboRMPop(POLY_OPA_DISP++);
+    CLOSE_DISPS(play->state.gfxCtx);
 }
 
 // The page exists on story files once the provider is in (the launcher only hands it in for story slots).
@@ -239,6 +334,18 @@ extern "C" void Combo_ForeignPageDraw(PlayState* play) {
     OPEN_DISPS(gfxCtx);
 
     Gfx_SetupDL_42Opa(gfxCtx);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+
+    // The equipped outline behind the mask Link has on.
+    for (int i = 0; i < kSlots; i++) {
+        const int item = SlotItem(i);
+        if (item != kItemNone && IsWorn(play, item)) {
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            gSPVertex(POLY_OPA_DISP++, (uintptr_t)&vtx[i * 4], 4, 0);
+            POLY_OPA_DISP = KaleidoScope_QuadTextureIA8(POLY_OPA_DISP, (void*)gEquippedItemOutlineTex, 32, 32, 0);
+        }
+    }
+    gDPPipeSync(POLY_OPA_DISP++);
     gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
 
     if (sInvValid && sIconPath != nullptr) {

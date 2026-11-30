@@ -365,4 +365,18 @@ extern "C" COMBO_EXPORT const char* MM_ItemNamePath(int item) {
     return (const char*)path;
 }
 
+// The display list Majora's Mask draws a mask with on Link's head (D_801C0B20 in z_player_lib.c), by item id,
+// so Hyrule can draw the masks it has no model of its own for.
+extern "C" const char* D_801C0B20[];
+extern "C" u8 Player_MaskIdToItemId(s32 maskIdMinusOne);
+
+extern "C" COMBO_EXPORT const char* MM_MaskDLPath(int item) {
+    for (int i = 0; i < 24; i++) {
+        if (Player_MaskIdToItemId(i) == item) {
+            return D_801C0B20[i];
+        }
+    }
+    return nullptr;
+}
+
 #endif // COMBO_BUILD

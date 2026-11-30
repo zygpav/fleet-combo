@@ -1985,6 +1985,13 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList, Ve
                 Matrix_Get(&this->shieldMf);
             }
         } else if (limbIndex == PLAYER_LIMB_HEAD) {
+#ifdef COMBO_BUILD
+            {
+                // ComboShip Story mode: a Termina mask on Link's face (Enhancements/combo/ComboForeignPage.cpp).
+                extern void Combo_StoryDrawWornMask(PlayState * play, Player * player);
+                Combo_StoryDrawWornMask(play, this);
+            }
+#endif
             Matrix_MultVec3f(&sPlayerFocusOffsetFromHead, &this->actor.focus.pos);
         } else {
             Vec3f* vec = &sLeftRightFootLimbModelFootPos[(gSaveContext.linkAge)];
