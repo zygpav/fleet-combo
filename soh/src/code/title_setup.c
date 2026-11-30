@@ -10,6 +10,10 @@ extern s32 gComboReturnFileNum;
 // ComboShip (teleport songs): arrival entrance pushed by the launcher (>= 0), consumed once.
 extern s32 gComboTargetEntrance;
 extern s32 gComboCrossArrival;
+// ComboShip Story mode (combo/story/ComboStory.h): the loaded file is a story file, and the shared
+// hearts/rupees/items the launcher handed over for it.
+extern int gComboStoryMode;
+void Combo_StoryApplyPending(void);
 #endif
 
 void TitleSetup_InitImpl(GameState* gameState) {
@@ -41,9 +45,11 @@ void TitleSetup_InitImpl(GameState* gameState) {
             gSaveContext.entranceIndex = Entrance_OverrideNextIndex((s16)gComboTargetEntrance);
             gComboTargetEntrance = -1;
             gComboCrossArrival = 1;
-        } else {
+        } else if (!gComboStoryMode) {
             gSaveContext.entranceIndex = Entrance_OverrideNextIndex(ENTR_MARKET_DAY_OUTSIDE_HAPPY_MASK_SHOP);
         }
+        // Story mode: whatever Link found, spent or lost in Termina is his here too.
+        Combo_StoryApplyPending();
         // A portal return is never a cutscene arrival: a never-played MM-start save still holds the
         // pending intro (0xFFF1), which would shift Play_Init's entrance lookup onto a garbage layer.
         gSaveContext.cutsceneIndex = 0;

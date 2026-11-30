@@ -247,6 +247,8 @@ typedef enum {
     // ComboShip (teleport songs): Song of Soaring in OOT
     TEXT_COMBO_SOARING_NO_MARK = 0x9216,
     TEXT_COMBO_SOARING_CONFIRM = 0x9217,
+    // ComboShip Story mode: Song of Soaring with no owl statue to fly to
+    TEXT_COMBO_STORY_TRAVEL = 0x9218,
 #endif
 } TextIDs;
 

@@ -41,6 +41,7 @@
 #include "gui/ComboGenProgress.h"
 #include "ComboExtract.h"
 #include "ComboSettingsImport.h"
+#include "story/ComboStory.h"
 
 // Surfaces the real exception behind a silent terminate()/exit(3). With the shared dynamic
 // CRT, exceptions thrown in soh.dll/2ship.dll propagate across the DLL boundary to here.
@@ -277,6 +278,8 @@ static FnIsOnFileSelect SOH_IsOnFileSelect = nullptr;
 // OOT slot whose MM save is live in MM's dormant memory (-1 = none). Guards Combo_OnOOTSaveLoad
 // against reloading stale disk state over MM's in-memory progress after round trips.
 static int g_MmSaveInMemorySlot = -1;
+// Story mode: the slot currently bound as a story file (-1 = none, or a rando file).
+static int g_StorySlot = -1;
 static FnSetSceneSwitchCallback SOH_SetOnSceneSwitchCallback = nullptr;
 static FnMMRunGame MM_RunGame = nullptr;
 static FnSOHDeinit SOH_Deinit = nullptr;
@@ -1530,7 +1533,8 @@ static int Combo_GetMmTriforceCount() {
 
 // ComboShip (teleport songs): MM owl flags for OOT's active slot (-1 if not resident) and owl entrances.
 static int Combo_GetMmOwlFlags() {
-    if (!MM_GetOwlActivationFlags || g_comboCompletionSlot < 0 || g_MmSaveInMemorySlot != g_comboCompletionSlot)
+    const int owlSlot = (g_StorySlot >= 0) ? g_StorySlot : g_comboCompletionSlot;
+    if (!MM_GetOwlActivationFlags || owlSlot < 0 || g_MmSaveInMemorySlot != owlSlot)
         return -1;
     return MM_GetOwlActivationFlags();
 }
@@ -2741,7 +2745,168 @@ static int Combo_OnReloadRequest(const char* path) {
     }
 }
 
+
+// ---------- Story mode ----------
+// A story file is a Normal-quest OoT file plus a plain MM save in the same slot (no seed). The launcher
+// keeps container combo.story = { on, shared, ootReturn } and moves the shared record across every
+// hand-off: the game being left exports, the launcher merges, the game being entered applies on load.
+typedef void (*FnSetInt)(int);
+typedef int (*FnGetInt)(void);
+typedef void (*FnStoryExport)(ComboStoryShared*);
+typedef void (*FnStorySetPending)(const ComboStoryShared*);
+typedef void (*FnSetName)(const unsigned char*);
+static FnSetInt SOH_SetStoryMode = nullptr;
+static FnSetInt MM_SetStoryMode = nullptr;
+static FnGetInt SOH_IsCurrentSaveRando = nullptr;
+static FnGetInt SOH_StoryDepartureEntrance = nullptr;
+static FnStoryExport SOH_StoryExport = nullptr;
+static FnStoryExport MM_StoryExport = nullptr;
+static FnStorySetPending SOH_StorySetPending = nullptr;
+static FnStorySetPending MM_StorySetPending = nullptr;
+static FnSetName MM_SetStoryPlayerName = nullptr;
+
+static nlohmann::json StorySharedToJson(const ComboStoryShared& s) {
+    return nlohmann::json{
+        { "version", s.version },         { "healthCapacity", s.healthCapacity }, { "walletTier", s.walletTier },
+        { "bombBagTier", s.bombBagTier }, { "quiverTier", s.quiverTier },         { "magicTier", s.magicTier },
+        { "doubleDefense", s.doubleDefense }, { "bow", s.bow },                    { "hookshot", s.hookshot },
+        { "lens", s.lens },               { "fireArrow", s.fireArrow },           { "iceArrow", s.iceArrow },
+        { "lightArrow", s.lightArrow },   { "masks", s.masks },                   { "health", s.health },
+        { "rupees", s.rupees },           { "bombs", s.bombs },                   { "arrows", s.arrows },
+        { "sticks", s.sticks },           { "nuts", s.nuts },                     { "bombchus", s.bombchus },
+        { "hasAmounts", s.hasAmounts },
+    };
+}
+
+static ComboStoryShared StorySharedFromJson(const nlohmann::json& j) {
+    ComboStoryShared s = {};
+    if (!j.is_object())
+        return s;
+    auto u8 = [&](const char* k) { return (uint8_t)j.value(k, 0); };
+    s.version = j.value("version", 0u);
+    s.healthCapacity = (int16_t)j.value("healthCapacity", 0);
+    s.walletTier = u8("walletTier");
+    s.bombBagTier = u8("bombBagTier");
+    s.quiverTier = u8("quiverTier");
+    s.magicTier = u8("magicTier");
+    s.doubleDefense = u8("doubleDefense");
+    s.bow = u8("bow");
+    s.hookshot = u8("hookshot");
+    s.lens = u8("lens");
+    s.fireArrow = u8("fireArrow");
+    s.iceArrow = u8("iceArrow");
+    s.lightArrow = u8("lightArrow");
+    s.masks = u8("masks");
+    s.health = (int16_t)j.value("health", 0);
+    s.rupees = (int16_t)j.value("rupees", 0);
+    s.bombs = u8("bombs");
+    s.arrows = u8("arrows");
+    s.sticks = u8("sticks");
+    s.nuts = u8("nuts");
+    s.bombchus = u8("bombchus");
+    s.hasAmounts = u8("hasAmounts");
+    return s;
+}
+
+static bool Story_IsSlot(int fileNum) {
+    if (!ComboIsValidSlot(fileNum))
+        return false;
+    std::lock_guard<std::mutex> lk(g_containerMutex);
+    auto& c = LoadOrCreateContainer(fileNum);
+    auto combo = c.find("combo");
+    if (combo == c.end() || !combo->is_object())
+        return false;
+    auto story = combo->find("story");
+    return story != combo->end() && story->is_object() && story->value("on", false);
+}
+
+// Bind (or unbind) story mode in both games for the slot OoT just loaded/created.
+static void Story_Bind(int fileNum, bool on) {
+    g_StorySlot = on ? fileNum : -1;
+    if (SOH_SetStoryMode)
+        SOH_SetStoryMode(on ? 1 : 0);
+    if (MM_SetStoryMode)
+        MM_SetStoryMode(on ? 1 : 0);
+}
+
+// Hand-off: fold the departing game's export into the slot's record and stage it for the other game.
+// leaving = GAME_OOT or GAME_MM.
+static void Story_HandOff(int fileNum, int leaving) {
+    if (g_StorySlot < 0 || fileNum != g_StorySlot)
+        return;
+    ComboStoryShared out = {};
+    if (leaving == ComboRando::GAME_OOT) {
+        if (SOH_StoryExport)
+            SOH_StoryExport(&out);
+    } else if (MM_StoryExport) {
+        MM_StoryExport(&out);
+    }
+    ComboStoryShared rec = {};
+    int ootReturn = -1;
+    {
+        std::lock_guard<std::mutex> lk(g_containerMutex);
+        auto& c = LoadOrCreateContainer(fileNum);
+        auto& story = c["combo"]["story"];
+        rec = StorySharedFromJson(story.value("shared", nlohmann::json::object()));
+        if (out.version != 0)
+            ComboStory::Merge(rec, out);
+        story["shared"] = StorySharedToJson(rec);
+        if (leaving == ComboRando::GAME_OOT && SOH_StoryDepartureEntrance) {
+            const int e = SOH_StoryDepartureEntrance();
+            if (e >= 0)
+                story["ootReturn"] = e;
+        }
+        ootReturn = story.value("ootReturn", -1);
+        FlushContainer(fileNum);
+    }
+    if (leaving == ComboRando::GAME_OOT) {
+        if (MM_StorySetPending)
+            MM_StorySetPending(&rec);
+    } else {
+        if (SOH_StorySetPending)
+            SOH_StorySetPending(&rec);
+        // Back where Link left Hyrule (title_setup otherwise uses the save's own spawn point).
+        if (ootReturn >= 0 && SOH_SetTargetEntrance)
+            SOH_SetTargetEntrance(ootReturn);
+    }
+    std::cout << "[ComboShip] story hand-off from " << (leaving == ComboRando::GAME_OOT ? "OOT" : "MM")
+              << " (slot " << fileNum << ", hearts " << rec.health << "/" << rec.healthCapacity << ", rupees "
+              << rec.rupees << ")" << std::endl;
+}
+
+// A new Normal-quest OoT file: mark the slot a story file. Its MM save is made on the first trip.
+static void Story_OnNewFile(int fileNum) {
+    {
+        std::lock_guard<std::mutex> lk(g_containerMutex);
+        auto& c = LoadOrCreateContainer(fileNum);
+        c["combo"]["notes"] = "";
+        c["combo"].erase("rando");
+        c["combo"].erase("completion");
+        c["combo"].erase("hintsRead");
+        c["combo"]["story"] = nlohmann::json{ { "on", true } };
+        FlushContainer(fileNum);
+    }
+    Combo_SetLastGame(fileNum, ComboRando::GAME_OOT);
+    if (MM_DeleteSaveFile)
+        MM_DeleteSaveFile(fileNum); // a stale MM save from an older file in this slot
+    if (g_MmSaveInMemorySlot == fileNum)
+        g_MmSaveInMemorySlot = -1;
+    unsigned char playerName[8] = { 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E };
+    if (SOH_GetCurrentPlayerName)
+        SOH_GetCurrentPlayerName(playerName);
+    if (MM_SetStoryPlayerName)
+        MM_SetStoryPlayerName(playerName);
+    Story_Bind(fileNum, true);
+    std::cout << "[ComboShip] slot " << fileNum << " is a story file" << std::endl;
+}
+
 static void Combo_OnOOTSaveInit(int fileNum) {
+    // Story mode: a Normal-quest file has no seed and no randomizer on either side.
+    if (SOH_IsCurrentSaveRando && !SOH_IsCurrentSaveRando()) {
+        Story_OnNewFile(fileNum);
+        return;
+    }
+    Story_Bind(fileNum, false);
     // A new file starts in OOT. Explicit because not every delete path clears the container
     // (DeleteFileOnDeath calls DeleteZeldaFile directly), so a stale MM could otherwise survive here.
     Combo_SetLastGame(fileNum, ComboRando::GAME_OOT);
@@ -2848,6 +3013,21 @@ static void Combo_ResumeMMIfLastSavedThere(int fileNum);
 // memory so the combo tracker peek shows real MM items before MM is visited. Skipped when that
 // slot's MM save is already live in memory — reloading from disk would clobber newer progress.
 static void Combo_OnOOTSaveLoad(int fileNum) {
+    if (Story_IsSlot(fileNum)) {
+        Story_Bind(fileNum, true);
+        unsigned char playerName[8] = { 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E };
+        if (SOH_GetCurrentPlayerName)
+            SOH_GetCurrentPlayerName(playerName);
+        if (MM_SetStoryPlayerName)
+            MM_SetStoryPlayerName(playerName);
+        // Peek the slot's MM save (if Termina was visited) so OoT's Song of Soaring can show its owls.
+        if (MM_LoadSaveForCombo && g_MmSaveInMemorySlot != fileNum) {
+            g_MmSaveInMemorySlot = (MM_LoadSaveForCombo(fileNum) == 0) ? fileNum : -1;
+        }
+        Combo_ResumeMMIfLastSavedThere(fileNum);
+        return;
+    }
+    Story_Bind(fileNum, false);
     LoadComboCompletion(fileNum); // refresh both-bosses-beaten flags for this slot
     // Push the slot's baked combo rando (foreign map + cross-hints) into both DLLs, once per load.
     {
@@ -3100,6 +3280,15 @@ int main(int argc, char** argv) {
     MM_GetPendingCrossTarget = (FnGetCrossTarget)GetSym(mmModule, "MM_GetPendingCrossTarget");
     SOH_SetTargetEntrance = (FnSetTargetEntrance)GetSym(sohModule, "SOH_SetTargetEntrance");
     MM_SetTargetEntrance = (FnSetTargetEntrance)GetSym(mmModule, "MM_SetTargetEntrance");
+    SOH_SetStoryMode = (FnSetInt)GetSym(sohModule, "SOH_SetStoryMode");
+    MM_SetStoryMode = (FnSetInt)GetSym(mmModule, "MM_SetStoryMode");
+    SOH_IsCurrentSaveRando = (FnGetInt)GetSym(sohModule, "SOH_IsCurrentSaveRando");
+    SOH_StoryDepartureEntrance = (FnGetInt)GetSym(sohModule, "SOH_StoryDepartureEntrance");
+    SOH_StoryExport = (FnStoryExport)GetSym(sohModule, "SOH_StoryExport");
+    MM_StoryExport = (FnStoryExport)GetSym(mmModule, "MM_StoryExport");
+    SOH_StorySetPending = (FnStorySetPending)GetSym(sohModule, "SOH_StorySetPending");
+    MM_StorySetPending = (FnStorySetPending)GetSym(mmModule, "MM_StorySetPending");
+    MM_SetStoryPlayerName = (FnSetName)GetSym(mmModule, "MM_SetStoryPlayerName");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");
@@ -3632,8 +3821,10 @@ int main(int argc, char** argv) {
                     MM_SetOnComboReturnCallback(Combo_OnMMReturn);
                 ComboAnchor::SetActiveGame(1);                // route Anchor to MM, activate MM's adapter
                 Combo_SetForegroundGame(ComboRando::GAME_MM); // hide OOT trackers, show MM's
-                if (g_PendingMMFileNum >= 0)
+                if (g_PendingMMFileNum >= 0) {
                     Combo_SetLastGame(g_PendingMMFileNum, ComboRando::GAME_MM);
+                    Story_HandOff(g_PendingMMFileNum, ComboRando::GAME_OOT);
+                }
                 current = GAME_MM;
             } else {
                 break;
@@ -3671,6 +3862,7 @@ int main(int argc, char** argv) {
                         // Portal return: the player is continuing in OOT, so that's where a reload goes.
                         // A reset or owl-save quit ends the session in MM — leave lastGame alone.
                         Combo_SetLastGame(g_PendingMMFileNum, ComboRando::GAME_OOT);
+                        Story_HandOff(g_PendingMMFileNum, ComboRando::GAME_MM);
                     } else {
                         // Session over: MM's dormant gSaveContext is post-quit state, so force the next
                         // save-load to re-read it from the container (else the tracker peek shows junk).

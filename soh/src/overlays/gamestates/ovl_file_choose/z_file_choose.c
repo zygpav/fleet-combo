@@ -29,10 +29,9 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 
 #ifdef COMBO_BUILD
-// ComboShip: the combo build is randomizer-only. Lock the quest-select carousel to the Randomizer
-// option so Normal / Master Quest / Boss Rush are never shown or selectable (init seeds questType
-// from MIN_QUEST; L/R wrap between MIN_QUEST..MAX_QUEST and so stay on Randomizer).
-#define MIN_QUEST QUEST_RANDOMIZER
+// ComboShip: Normal is a Story file (both games' stories, linked) and Randomizer a combo seed. Master
+// Quest is skipped (NextVisibleQuest) and Boss Rush is out of range: neither has a Termina side.
+#define MIN_QUEST QUEST_NORMAL
 #define MAX_QUEST QUEST_RANDOMIZER
 #else
 #define MIN_QUEST (ResourceMgr_GameHasOriginal() ? QUEST_NORMAL : QUEST_MASTER)
@@ -50,6 +49,11 @@ static s8 NextVisibleQuest(s8 quest, s8 dir) {
         } else if (quest < MIN_QUEST) {
             quest = MAX_QUEST;
         }
+#ifdef COMBO_BUILD
+        if (quest == QUEST_MASTER) {
+            continue;
+        }
+#endif
         if (!SohFileSelect_IsQuestHidden(quest)) {
             break;
         }

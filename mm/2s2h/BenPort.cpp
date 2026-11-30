@@ -145,6 +145,8 @@ AudioCollection* AudioCollection::Instance;
 // ComboShip: set before MM_RunGame to reuse the OOT context. One shared libultraship.dll means
 // Context::mContext is the same instance in every DLL, so GetInstance() already returns it.
 static bool sComboTransitionActive = false;
+// ComboShip Story mode (2s2h/Combo/ComboStoryMM.cpp): 1 = the slot being played is a story file.
+extern "C" int gComboStoryMode;
 
 extern "C" COMBO_EXPORT void MM_NotifyComboTransition(void) {
     sComboTransitionActive = true;
@@ -1172,7 +1174,9 @@ extern "C" void InitOTR(int argc, char* argv[]) {
         // GAMEMODE_NORMAL only: MM's attract demo (GAMEMODE_TITLE_SCREEN, after Sram_InitNewSave wiped
         // the save) scene-hops through here, and would both teleport the player to OOT and persist the
         // wiped save over the slot.
-        if (sceneId == SCENE_INSIDETOWER && spawnNum == 1 && gSaveContext.gameMode == GAMEMODE_NORMAL) {
+        // Story files have no portal: Song of Soaring is the way back (2s2h/Combo/ComboStoryMM.cpp).
+        if (sceneId == SCENE_INSIDETOWER && spawnNum == 1 && gSaveContext.gameMode == GAMEMODE_NORMAL &&
+            !gComboStoryMode) {
             sComboReturnPending = true;
         }
     });
@@ -2694,6 +2698,10 @@ extern "C" int Combo_LoadMMSaveFile(int mmFileNum) {
     }
     // No vanilla mode in ComboShip: a non-rando save means the slot was created wrong, and every
     // IS_RANDO hook stays unregistered (COND_HOOK tests the condition once, at OnSaveLoad).
+    // Story files are plain Majora's Mask saves.
+    if (gComboStoryMode) {
+        return 0;
+    }
     if (gSaveContext.save.shipSaveInfo.saveType != SAVETYPE_RANDO) {
         SPDLOG_ERROR("[ComboShip] MM save file{} is not SAVETYPE_RANDO — rebuilding a baseline", mmFileNum);
         // The load above already set fileNum to this slot; re-mark "no save" or it reads as resident.

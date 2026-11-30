@@ -1604,6 +1604,8 @@ static int sComboCrossTargetMM = -1;
 extern "C" s32 gComboTargetEntrance = -1;
 // Set on an override arrival, cleared by the next OnSceneInit.
 extern "C" s32 gComboCrossArrival = 0;
+// ComboShip Story mode: the loaded file is a story file (Enhancements/combo/ComboStory.cpp).
+extern "C" int gComboStoryMode;
 #endif
 // Launcher poll: returns the next save slot backed up for a release mismatch, or -1 if none.
 extern "C" int (*gComboOutdatedSaveNotice)();
@@ -1831,8 +1833,8 @@ static void Combo_FinishInit() {
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t sceneNum) {
         // A combo-driven arrival is over once the first scene has loaded.
         gComboCrossArrival = 0;
-        // Cross-game OOT->MM trigger: entering the Happy Mask Shop.
-        if (sceneNum == SCENE_HAPPY_MASK_SHOP) {
+        // Cross-game OOT->MM trigger: entering the Happy Mask Shop. Story files travel by song only.
+        if (sceneNum == SCENE_HAPPY_MASK_SHOP && !gComboStoryMode) {
             sComboSwitchFileNum = (int)gSaveContext.fileNum;
             sComboSwitchPending = true;
         }

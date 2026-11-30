@@ -24,6 +24,9 @@ extern PlayState* gPlayState;
 extern int (*gComboOwlFlagsProvider)(void);
 extern int (*gComboOwlWarpEntranceProvider)(int owlId);
 void Combo_RequestCrossSwitch(int mmEntrance);
+// ComboShip Story mode (ComboStory.cpp): the loaded file is a story file / Link holds an ocarina.
+extern int gComboStoryMode;
+int Combo_StoryHasOcarina(void);
 // Declared first so OPEN_DISPS' block-scope declarations keep C linkage.
 void FrameInterpolation_RecordOpenChild(const void* a, int b);
 void FrameInterpolation_RecordCloseChild(void);
@@ -90,7 +93,7 @@ const char* const sCowOwlNames[COW_OWL_COUNT] = {
 const s16 sCowOwlX[COW_OWL_COUNT] = { -80, -64, -9, -3, -7, -16, -1, 23, 44, 54 };
 const s16 sCowOwlY[COW_OWL_COUNT] = { -8, -38, 39, 26, 1, -7, -28, -27, -1, 24 };
 
-enum CowState { COW_OFF, COW_CLOSING, COW_REFUSED, COW_FADE_IN, COW_SELECT, COW_CONFIRM, COW_FADE_OUT };
+enum CowState { COW_OFF, COW_CLOSING, COW_REFUSED, COW_TRAVEL_PROMPT, COW_FADE_IN, COW_SELECT, COW_CONFIRM, COW_FADE_OUT };
 CowState sState = COW_OFF;
 int sAlpha = 0;       // map / icons / plate
 int sDim = 0;         // MM's R_PAUSE_OWL_WARP_ALPHA dimmer over the map
@@ -115,8 +118,17 @@ CustomMessage sNoMarkMsg =
     CustomMessage("You have yet to leave your mark&on any of the statues in Termina.&There is nowhere to soar to.",
                   TEXTBOX_TYPE_BLACK);
 CustomMessage sConfirmMsg;
+// Story mode, no statue lit yet (or Termina not visited): one prompt, and Link arrives where the story
+// puts him (the opening on the first trip, else where he left Termina).
+CustomMessage sTravelMsg = CustomMessage(std::string("\x08Travel to %gTermina%w?&&") + CustomMessage::TWO_WAY_CHOICE() +
+                                             "%gYes&No%w\x09",
+                                         TEXTBOX_TYPE_BLUE);
 
 bool CowEnabled() {
+    if (gComboStoryMode) {
+        // Story files: the Song of Soaring is Link's way between the worlds, playable with any ocarina.
+        return Combo_StoryHasOcarina() != 0;
+    }
     return IS_RANDO && RAND_GET_OPTION(RSK_SONG_OF_SOARING_OOT) && Flags_GetRandomizerInf(RAND_INF_HAS_SONG_OF_SOARING);
 }
 
@@ -220,7 +232,11 @@ void CowOnSongPlayed(PlayState* play) {
         const int flags = gComboOwlFlagsProvider ? gComboOwlFlagsProvider() : -1;
         sFlags = flags > 0 ? (u16)(flags & ((1 << COW_OWL_COUNT) - 1)) : 0;
         sCursor = CowFirstActivated(sFlags);
-        sPendingText = (sCursor < 0) ? TEXT_COMBO_SOARING_NO_MARK : 0;
+        if (sCursor < 0) {
+            sPendingText = gComboStoryMode ? TEXT_COMBO_STORY_TRAVEL : TEXT_COMBO_SOARING_NO_MARK;
+        } else {
+            sPendingText = 0;
+        }
     }
     sState = COW_CLOSING;
 }
@@ -270,7 +286,7 @@ void CowUpdate() {
             CowHoldLink(play, true); // Link stands still and START is refused (Play_InCsMode)
             if (sPendingText != 0) {
                 Message_StartTextbox(play, sPendingText, NULL); // clean state, PauseWarp's shape
-                sState = COW_REFUSED;
+                sState = (sPendingText == TEXT_COMBO_STORY_TRAVEL) ? COW_TRAVEL_PROMPT : COW_REFUSED;
                 return;
             }
             sAlpha = 0;
@@ -286,6 +302,17 @@ void CowUpdate() {
             if (msgCtx->msgMode == MSGMODE_NONE) {
                 CowHoldLink(play, false);
                 sState = COW_OFF;
+            }
+            return;
+        }
+        case COW_TRAVEL_PROMPT: {
+            if (msgCtx->msgMode != MSGMODE_NONE) {
+                return;
+            }
+            CowHoldLink(play, false);
+            sState = COW_OFF;
+            if (msgCtx->choiceIndex == 0) {
+                Combo_RequestCrossSwitch(-1); // the launcher picks the arrival (opening / where Link left)
             }
             return;
         }
@@ -517,13 +544,15 @@ static void CowDraw() {
 }
 
 static void RegisterComboOwlWarp() {
-    // Registered whenever a rando save is loaded; the seed option and item ownership are checked per use.
-    const bool on = IS_RANDO;
+    // Always registered: rando saves check the seed option per use, story files the ocarina. Story mode is
+    // pushed by the launcher as the slot is bound, after this init has already run for the load.
+    const bool on = true;
     CowReset();
     // Format() adds the MESSAGE_END LoadIntoFont needs. Once only: it mutates.
     static bool sNoMarkFormatted = false;
     if (!sNoMarkFormatted) {
         sNoMarkMsg.Format();
+        sTravelMsg.Format();
         sNoMarkFormatted = true;
     }
     COND_HOOK(OnOcarinaNote, on, CowOnOcarinaNote);
@@ -533,6 +562,10 @@ static void RegisterComboOwlWarp() {
     COND_HOOK(OnLoadGame, on, [](int32_t fileNum) { CowReset(); });
     COND_ID_HOOK(OnOpenText, TEXT_COMBO_SOARING_NO_MARK, on, [](uint16_t* textId, bool* loadFromMessageTable) {
         sNoMarkMsg.LoadIntoFont();
+        *loadFromMessageTable = false;
+    });
+    COND_ID_HOOK(OnOpenText, TEXT_COMBO_STORY_TRAVEL, on, [](uint16_t* textId, bool* loadFromMessageTable) {
+        sTravelMsg.LoadIntoFont();
         *loadFromMessageTable = false;
     });
     COND_ID_HOOK(OnOpenText, TEXT_COMBO_SOARING_CONFIRM, on, [](uint16_t* textId, bool* loadFromMessageTable) {

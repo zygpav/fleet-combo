@@ -269,7 +269,10 @@ void Sram_InitSave(FileChooseContext* fileChooseCtx) {
 #ifdef COMBO_BUILD
     // ComboShip: generation is window-driven now; only force the rando quest type here.
     // The combined fill runs on a worker thread before save creation (triggered from the UI).
-    fileChooseCtx->questType[fileChooseCtx->buttonIndex] = QUEST_RANDOMIZER;
+    // Story mode: a Normal quest stays a Normal quest (an ordinary OoT file + an ordinary MM file).
+    if (fileChooseCtx->questType[fileChooseCtx->buttonIndex] != QUEST_NORMAL) {
+        fileChooseCtx->questType[fileChooseCtx->buttonIndex] = QUEST_RANDOMIZER;
+    }
     (void)gComboGenerateCallback; // retained symbol; no longer invoked
 #endif
 

@@ -8,6 +8,10 @@
 // ComboShip (teleport songs): arrival entrance pushed by the launcher (>= 0), consumed once.
 extern int gComboTargetEntrance;
 extern int gComboCrossArrival;
+// ComboShip Story mode (2s2h/Combo/ComboStoryMM.cpp).
+extern int gComboStoryMode;
+void Combo_MMStoryCreateSave(int fileNum);
+void Combo_MMStoryApplyPending(void);
 #endif
 #include "z64save.h"
 
@@ -73,7 +77,48 @@ void Setup_InitImpl(SetupState* this) {
         gSaveContext.flashSaveAvailable = true;
         // Load the MM save that matches the OOT slot (OOT slot N → MM file N+1). ComboShip never blocks
         // entry: a nonzero result is logged inside and leaves the fail-closed sentinel, and play proceeds.
-        Combo_LoadMMSaveFile(gComboStartFileNum + 1);
+        const int loadResult = Combo_LoadMMSaveFile(gComboStartFileNum + 1);
+        if (gComboStoryMode) {
+            // Story file: a plain Majora's Mask save. The first trip creates it, and the opening plays;
+            // afterwards Link arrives where he left Termina (the save's own entrance, or an owl save's
+            // statue), unless the launcher names an arrival.
+            bool storyOwlSave = false;
+            if (loadResult != 0) {
+                Combo_MMStoryCreateSave(gComboStartFileNum);
+            } else {
+                storyOwlSave = (gComboOwlBlobSlot == gComboStartFileNum + 1);
+                if (storyOwlSave) {
+                    Combo_ApplyOwlSaveOpen(1);
+                }
+            }
+            if (gComboTargetEntrance >= 0) {
+                gSaveContext.save.entrance = (u16)gComboTargetEntrance;
+                gComboCrossArrival = 1;
+            }
+            gComboTargetEntrance = -1;
+            gSaveContext.save.cutsceneIndex = 0;
+            gSaveContext.save.saveInfo.playerData.magicLevel = 0;
+            if (!storyOwlSave) {
+                for (int i = 0; i < ARRAY_COUNT(gSaveContext.cycleSceneFlags); i++) {
+                    gSaveContext.cycleSceneFlags[i].chest = gSaveContext.save.saveInfo.permanentSceneFlags[i].chest;
+                    gSaveContext.cycleSceneFlags[i].switch0 = gSaveContext.save.saveInfo.permanentSceneFlags[i].switch0;
+                    gSaveContext.cycleSceneFlags[i].switch1 = gSaveContext.save.saveInfo.permanentSceneFlags[i].switch1;
+                    gSaveContext.cycleSceneFlags[i].clearedRoom =
+                        gSaveContext.save.saveInfo.permanentSceneFlags[i].clearedRoom;
+                    gSaveContext.cycleSceneFlags[i].collectible =
+                        gSaveContext.save.saveInfo.permanentSceneFlags[i].collectible;
+                }
+            }
+            Combo_MMStoryApplyPending();
+            GameInteractor_ExecuteOnSaveLoad(gSaveContext.fileNum);
+            if (storyOwlSave && GameInteractor_Should(VB_DELETE_OWL_SAVE, true)) {
+                Combo_MMDropOwlSaveBlob();
+            }
+            gComboStartFileNum = -1;
+            STOP_GAMESTATE(&this->state);
+            SET_NEXT_GAMESTATE(&this->state, Play_Init, sizeof(PlayState));
+            return;
+        }
         // ComboShip (#182): an owl save is the newest state whenever it exists, so it wins on both
         // entry kinds — but only a resume follows it to where it was saved.
         loadedOwlSave = (gComboOwlBlobSlot == gComboStartFileNum + 1);

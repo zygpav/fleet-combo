@@ -5532,6 +5532,31 @@ s16 D_801D0464[] = {
     0x1B8E,
 };
 
+#ifdef COMBO_BUILD
+int Combo_MMStorySoaringIntercept(PlayState* play);
+// ComboShip Story: open the owl-warp map the way the Song of Soaring does (see MSGMODE_TEXT_CLOSING).
+void Combo_MMOpenOwlMap(PlayState* play) {
+    MessageContext* msgCtx = &play->msgCtx;
+    PauseContext* pauseCtx = &play->pauseCtx;
+    pauseCtx->unk_2C8 = pauseCtx->pageIndex;
+    pauseCtx->unk_2CA = pauseCtx->cursorPoint[4];
+    pauseCtx->pageIndex = PAUSE_ITEM;
+    pauseCtx->state = PAUSE_STATE_OWL_WARP_0;
+    func_800F4A10(play);
+    pauseCtx->pageIndex = PAUSE_MAP;
+    sLastPlayedSong = 0xFF;
+    Message_CloseTextbox(play);
+    msgCtx->ocarinaMode = OCARINA_MODE_END;
+    gSaveContext.prevHudVisibility = HUD_VISIBILITY_A_B;
+    Interface_SetBButtonInterfaceDoAction(play, DO_ACTION_STOP);
+    GameState_SetFramerateDivisor(&play->state, 2);
+    if (ShrinkWindow_Letterbox_GetSizeTarget() != 0) {
+        ShrinkWindow_Letterbox_SetSizeTarget(0);
+    }
+    Audio_PlaySfx_PauseMenuOpenOrClose(1);
+}
+#endif
+
 void Message_Update(PlayState* play) {
     static u8 D_801D0468 = 0;
     MessageContext* msgCtx = &play->msgCtx;
@@ -6010,6 +6035,13 @@ void Message_Update(PlayState* play) {
             }
 
             if (sLastPlayedSong == OCARINA_SONG_SOARING) {
+#ifdef COMBO_BUILD
+                // ComboShip Story: Soaring is also the way back to Hyrule (2s2h/Combo/ComboStoryMM.cpp).
+                if (Combo_MMStorySoaringIntercept(play)) {
+                    sLastPlayedSong = 0xFF;
+                    break;
+                }
+#endif
                 if (interfaceCtx->restrictions.songOfSoaring == 0) {
                     if (Map_CurRoomHasMapI(play) || (play->sceneId == SCENE_SECOM)) {
                         Message_StartTextbox(play, 0x1B93, NULL);
