@@ -7,6 +7,7 @@
 //
 // One keg at a time (as in Termina); kegs aren't used up, since the Termina save isn't live here.
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/frame_interpolation.h"
 #include <string>
 
 extern "C" {
