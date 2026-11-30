@@ -423,7 +423,10 @@ void CowReset() {
 // File scope: inside a namespace OPEN_DISPS' block-scope declarations would be namespace-local.
 static void CowDraw() {
     PlayState* play = gPlayState;
-    if (sState == COW_OFF || play == nullptr) {
+    // Only the map states draw. Before the fade-in (song closing, refusal, story travel prompt) there is
+    // nothing to show, and drawing the map's MM textures there crashed (story mode, Link's House).
+    if (play == nullptr ||
+        !(sState == COW_FADE_IN || sState == COW_SELECT || sState == COW_CONFIRM || sState == COW_FADE_OUT)) {
         return;
     }
 
