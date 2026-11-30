@@ -26,6 +26,9 @@ extern "C" {
 #include "overlays/misc/ovl_kaleido_scope/z_kaleido_scope.h"
 #include "textures/parameter_static/parameter_static.h"
 extern int gComboStoryMode;
+int Combo_PowderKegReady(void);
+int Combo_PowderKegPending(void);
+void Combo_PowderKegEnsureHooks(void);
 }
 
 namespace {
@@ -97,8 +100,14 @@ bool IsMask(int mmItem) {
     return mmItem >= kMMMaskFirst && mmItem <= kMMMaskLast;
 }
 
-// What works in Hyrule so far: wearing the masks (child Link only; adult Link has no mask fit).
+constexpr int kMMPowderKeg = 0x0C; // ITEM_POWDER_KEG
+
+// What works in Hyrule so far: the Powder Keg, and wearing the masks (child Link only; adult Link has no
+// mask fit).
 bool UsableHere(int mmItem) {
+    if (mmItem == kMMPowderKeg) {
+        return true;
+    }
     return IsMask(mmItem) && !LINK_IS_ADULT &&
            (HyruleMaskFor(mmItem) != PLAYER_MASK_NONE || sMaskDLPath != nullptr);
 }
@@ -214,6 +223,10 @@ void UpdateCursor(PlayState* play) {
         if (CHECK_BTN_ALL(input->press.button, BTN_A) && IsMask(item) && UsableHere(item)) {
             WearMask(play, item);
             Audio_PlaySfxGeneral(NA_SE_PL_CHANGE_ARMS, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        } else if (CHECK_BTN_ALL(input->press.button, BTN_A) && item == kMMPowderKeg && Combo_PowderKegReady()) {
+            // Readied: Link sets it down, fuse lit, when the menu closes.
+            Audio_PlaySfxGeneral(NA_SE_SY_DECIDE, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
                                  &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
         } else {
             Audio_PlaySfxGeneral(NA_SE_SY_ERROR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
@@ -355,10 +368,11 @@ extern "C" void Combo_ForeignPageDraw(PlayState* play) {
     Gfx_SetupDL_42Opa(gfxCtx);
     gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
 
-    // The equipped outline behind the mask Link has on.
+    Combo_PowderKegEnsureHooks();
+    // The equipped outline behind the mask Link has on (and a readied Powder Keg).
     for (int i = 0; i < kSlots; i++) {
         const int item = SlotItem(i);
-        if (item != kItemNone && IsWorn(play, item)) {
+        if (item != kItemNone && (IsWorn(play, item) || (item == kMMPowderKeg && Combo_PowderKegPending()))) {
             gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
             gSPVertex(POLY_OPA_DISP++, (uintptr_t)&vtx[i * 4], 4, 0);
             POLY_OPA_DISP = KaleidoScope_QuadTextureIA8(POLY_OPA_DISP, (void*)gEquippedItemOutlineTex, 32, 32, 0);
