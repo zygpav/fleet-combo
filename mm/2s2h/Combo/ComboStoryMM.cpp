@@ -202,7 +202,7 @@ void RegisterStoryHooks() {
             CustomMessage::Entry entry;
             entry.nextMessageID = 0x1B95;
             if (sSoar == SOAR_ASK_WHERE) {
-                entry.msg = "Where will you soar?\x11\x02\x11\xC3Termina\x11%gHyrule%w\x11Stay here";
+                entry.msg = "Where will you soar?\x11\xC3Termina\x11Hyrule\x11Stay here";
             } else {
                 entry.msg = "Travel to %gHyrule%w?\x11\x02\x11\xC2Yes\x11No";
             }
