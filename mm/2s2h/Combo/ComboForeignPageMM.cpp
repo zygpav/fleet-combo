@@ -56,14 +56,15 @@ enum TermTunic { TERM_TUNIC_KOKIRI, TERM_TUNIC_GORON, TERM_TUNIC_ZORA };
 int sTermBoots = TERM_BOOTS_NORMAL;
 int sTermTunic = TERM_TUNIC_KOKIRI;
 
-// What works in Termina so far: the tunics (Link's tunic takes their colour) and the Kokiri and Hover
-// Boots. Iron Boots, weapons and the rest follow in later stages.
+// What works in Termina so far: the tunics (Link's tunic takes their colour) and all three boots.
+// Weapons and the rest follow in later stages.
 bool UsableHere(int ootItem) {
     switch (ootItem) {
         case kOoTTunicKokiri:
         case kOoTTunicGoron:
         case kOoTTunicZora:
         case kOoTBootsKokiri:
+        case kOoTBootsIron:
         case kOoTBootsHover:
             return true;
         default:
@@ -171,6 +172,30 @@ void HoverBootsUpdate(Actor* actor) {
     }
 }
 
+// Iron Boots, as in OoT: Link sinks and walks along the bottom. Majora's Mask already has the whole of it
+// for Zora Link's underwater walk (PLAYER_BOOTS_ZORA_UNDERWATER, OoT's iron-boots code), and nothing in
+// it depends on the form, so human Link wears those boots while the Iron Boots are on.
+bool sIronApplied = false;
+
+void IronBootsUpdate(PlayState* play, Actor* actor) {
+    Player* player = (Player*)actor;
+    const bool want = gComboStoryMode && sTermBoots == TERM_BOOTS_IRON &&
+                      player->transformation == PLAYER_FORM_HUMAN && !(player->stateFlags1 & PLAYER_STATE1_DEAD);
+    if (want) {
+        if (player->currentBoots != PLAYER_BOOTS_ZORA_UNDERWATER) {
+            player->currentBoots = PLAYER_BOOTS_ZORA_UNDERWATER;
+            func_80123140(play, player); // movement registers for the boots
+        }
+        sIronApplied = true;
+    } else if (sIronApplied) {
+        sIronApplied = false;
+        if (player->transformation == PLAYER_FORM_HUMAN && player->currentBoots == PLAYER_BOOTS_ZORA_UNDERWATER) {
+            player->currentBoots = PLAYER_BOOTS_HYLIAN; // Link floats back up next frame
+            func_80123140(play, player);
+        }
+    }
+}
+
 void RegisterGearHooks() {
     static bool sDone = false;
     if (sDone || GameInteractor::Instance == nullptr) {
@@ -180,6 +205,10 @@ void RegisterGearHooks() {
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorUpdate>(ACTOR_PLAYER,
                                                                                     [](Actor* actor) {
                                                                                         HoverBootsUpdate(actor);
+                                                                                        if (gPlayState != nullptr) {
+                                                                                            IronBootsUpdate(gPlayState,
+                                                                                                            actor);
+                                                                                        }
                                                                                     });
 }
 
@@ -197,6 +226,9 @@ bool WearGear(int ootItem) {
             return true;
         case kOoTBootsHover:
             sTermBoots = (sTermBoots == TERM_BOOTS_HOVER) ? TERM_BOOTS_NORMAL : TERM_BOOTS_HOVER;
+            return true;
+        case kOoTBootsIron:
+            sTermBoots = (sTermBoots == TERM_BOOTS_IRON) ? TERM_BOOTS_NORMAL : TERM_BOOTS_IRON;
             return true;
         default:
             return false;
