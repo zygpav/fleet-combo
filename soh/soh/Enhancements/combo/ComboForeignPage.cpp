@@ -14,6 +14,8 @@
 #include <libultraship/libultraship.h>
 #include <algorithm>
 #include <cstring>
+#include <string>
+#include <unordered_map>
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 
 extern "C" {
@@ -257,11 +259,18 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
     if (dl == nullptr) {
         return;
     }
+    // A Termina display list goes in as a routed path ("__OTR__@mm:<path>"): the interpreter resolves it,
+    // and everything it references, against Majora's Mask's resources. Interned, one string per mask.
+    static std::unordered_map<int, std::string> sRouted;
+    auto it = sRouted.find(sDrawnMask);
+    if (it == sRouted.end()) {
+        static constexpr char kOtr[] = "__OTR__";
+        const char* path = (strncmp(dl, kOtr, sizeof(kOtr) - 1) == 0) ? dl + sizeof(kOtr) - 1 : dl;
+        it = sRouted.emplace(sDrawnMask, std::string("__OTR__@mm:") + path).first;
+    }
     OPEN_DISPS(play->state.gfxCtx);
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-    gSPComboRMPush(POLY_OPA_DISP++, "mm");
-    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)dl);
-    gSPComboRMPop(POLY_OPA_DISP++);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)it->second.c_str());
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
