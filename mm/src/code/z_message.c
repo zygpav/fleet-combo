@@ -5589,6 +5589,19 @@ void Message_Update(PlayState* play) {
     msgCtx->stickAdjY = input->rel.stick_y;
 
     avgScreenPosY = 0;
+#ifdef COMBO_BUILD
+    {
+        static u32 sDiagFrame = 0;
+        if ((msgCtx->msgMode >= MSGMODE_OCARINA_STARTING) && (msgCtx->msgMode <= MSGMODE_SETUP_DISPLAY_SONG_PLAYED) &&
+            ((sDiagFrame++ % 20) == 0)) {
+            OcarinaStaff* staff = AudioOcarina_GetPlayingStaff();
+            LUSLOG_INFO("[ComboShip] ocarina diag: mode %d msgLength %d staff state %d pos %d btn %d ocarinaMode %d "
+                        "pad 0x%X",
+                        msgCtx->msgMode, msgCtx->msgLength, staff->state, staff->pos, staff->buttonIndex,
+                        play->msgCtx.ocarinaMode, input->cur.button);
+        }
+    }
+#endif
 
     // If stickAdj is held, set a delay to allow the cursor to read the next input.
     // The first delay is given a longer time than all subsequent delays.
