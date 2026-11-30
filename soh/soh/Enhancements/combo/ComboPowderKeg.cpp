@@ -33,6 +33,7 @@ constexpr f32 kExtraRadiusPerFrame = 14.0f; // on top of the bomb's 8/frame: abo
 bool sPending = false;
 EnBom* sKeg = nullptr;
 bool sHooked = false;
+bool sKegFresh = false; // its fuse is set on its first update (Actor_Spawn defers the actor's init)
 
 // After EnBom's own update each frame.
 void KegUpdate(void* actorPtr) {
@@ -40,6 +41,10 @@ void KegUpdate(void* actorPtr) {
         return;
     }
     Actor* a = &sKeg->actor;
+    if (sKegFresh) {
+        sKegFresh = false;
+        sKeg->timer = kKegFuse;
+    }
     if (a->params == BOMB_BODY) {
         Actor_SetScale(a, kKegScale); // a bomb stays invisible until its fuse is short; a keg is always there
         a->shape.rot.z = 0;
@@ -54,7 +59,6 @@ void KegUpdate(void* actorPtr) {
             pos.y += 25.0f;
             EffectSsBomb2_SpawnLayered(gPlayState, &pos, &zero, &accel, 220, 60);
             Camera_AddQuake(&gPlayState->mainCamera, 2, 0x10, 0x10);
-            sKeg->explosionColliderItems[0].info.toucher.damage = 16;
         }
         sphere.radius += (s16)kExtraRadiusPerFrame;
     }
@@ -98,6 +102,7 @@ void PlayerUpdate() {
     }
     sKeg = (EnBom*)a;
     sKeg->timer = kKegFuse;
+    sKegFresh = true;
     a->draw = KegDraw;
     Actor_SetScale(a, kKegScale);
     a->colChkInfo.mass = MASS_HEAVY;
