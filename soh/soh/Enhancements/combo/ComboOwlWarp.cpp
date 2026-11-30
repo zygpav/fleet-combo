@@ -159,7 +159,11 @@ void CowOnOcarinaNote(uint8_t pitch, float modulator, int8_t instrument) {
         return;
     }
     for (int i = 0; i < 6; i++) {
-        if (sRing[sRingLen - 6 + i] != kSoaringPitches[i]) {
+        const u8 got = sRing[sRingLen - 6 + i];
+        // C-right (A4) is accepted where the song has C-left (B4): Majora's Mask plays Soaring as
+        // C-down, C-right, C-up, and the same fingers should work in both worlds.
+        const bool ok = got == kSoaringPitches[i] || (kSoaringPitches[i] == OCARINA_PITCH_B4 && got == OCARINA_PITCH_A4);
+        if (!ok) {
             return;
         }
     }

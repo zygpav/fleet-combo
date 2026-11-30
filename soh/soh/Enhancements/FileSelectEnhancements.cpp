@@ -82,7 +82,8 @@ std::array<std::string, LANGUAGE_MAX> RandomizerSettingsMenuText[RSM_MAX] = {
 // Quests are hidden when their O2R is missing or their File Select "Hide" option is on
 bool SohFileSelect_IsQuestHidden(u8 quest) {
 #ifdef COMBO_BUILD
-    return quest != QUEST_RANDOMIZER; // ComboShip: Randomizer-only, so the Hide options never apply
+    // ComboShip: Normal = a Story file (both games, linked), Randomizer = a combo seed. Nothing else.
+    return quest != QUEST_RANDOMIZER && quest != QUEST_NORMAL;
 #endif
     switch (quest) {
         case QUEST_NORMAL:
