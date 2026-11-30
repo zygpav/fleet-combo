@@ -312,7 +312,8 @@ extern "C" COMBO_EXPORT void MM_StorySetTermGear(int gear) {
     sTermTunic = (tunic <= TERM_TUNIC_ZORA) ? tunic : TERM_TUNIC_KOKIRI;
     const int shield = (gear >> 8) & 0xF;
     sTermShield = (shield <= 3) ? shield : 0;
-    ApplyTunic();
+    // No display-list patching here: the launcher calls this while Hyrule is running, when Termina's
+    // resources can't be touched. The tunic is (un)patched when Link next spawns in Termina.
 }
 
 extern "C" int Combo_MMForeignPageAvailable(void) {
