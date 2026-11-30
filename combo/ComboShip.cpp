@@ -2786,6 +2786,20 @@ static FnSetForeignProviderMM MM_SetForeignProvider = nullptr;
 // Hyrule gear worn in Termina (boots | tunic << 4), kept with the slot as combo.story.termGear.
 static FnGetInt MM_StoryGetTermGear = nullptr;
 static FnSetInt MM_StorySetTermGear = nullptr;
+// The Termina mask Link wears in Hyrule (MM item id, 0xFF none), kept as combo.story.hyruleMask.
+static FnGetInt SOH_StoryGetHyruleMask = nullptr;
+static FnSetInt SOH_StorySetHyruleMask = nullptr;
+static void Story_SaveHyruleMask(int fileNum) {
+    if (fileNum < 0 || !ComboIsValidSlot(fileNum) || !SOH_StoryGetHyruleMask)
+        return;
+    std::lock_guard<std::mutex> lk(g_containerMutex);
+    auto& c = LoadOrCreateContainer(fileNum);
+    const int mask = SOH_StoryGetHyruleMask();
+    if (c["combo"]["story"].value("hyruleMask", 0xFF) != mask) {
+        c["combo"]["story"]["hyruleMask"] = mask;
+        FlushContainer(fileNum);
+    }
+}
 // Only the bound story slot's MM save, and only while it is the one resident in 2ship.
 static int Story_MMInventory(unsigned char* out48) {
     if (g_StorySlot < 0 || g_MmSaveInMemorySlot != g_StorySlot || !MM_StoryInventory)
@@ -2850,6 +2864,8 @@ static bool Story_IsSlot(int fileNum) {
 
 // Bind (or unbind) story mode in both games for the slot OoT just loaded/created.
 static void Story_Bind(int fileNum, bool on) {
+    if (!on && g_StorySlot >= 0)
+        Story_SaveHyruleMask(g_StorySlot);
     g_StorySlot = on ? fileNum : -1;
     if (SOH_SetForeignProvider) {
         if (on && MM_StoryInventory && MM_ItemIconPath)
@@ -2875,6 +2891,17 @@ static void Story_Bind(int fileNum, bool on) {
                        .value("termGear", 0);
         }
         MM_StorySetTermGear(gear);
+    }
+    if (SOH_StorySetHyruleMask) {
+        int mask = 0xFF;
+        if (on && ComboIsValidSlot(fileNum)) {
+            std::lock_guard<std::mutex> lk(g_containerMutex);
+            auto& c = LoadOrCreateContainer(fileNum);
+            mask = c.value("combo", nlohmann::json::object())
+                       .value("story", nlohmann::json::object())
+                       .value("hyruleMask", 0xFF);
+        }
+        SOH_StorySetHyruleMask(mask);
     }
     if (SOH_SetStoryMode)
         SOH_SetStoryMode(on ? 1 : 0);
@@ -2906,6 +2933,8 @@ static void Story_HandOff(int fileNum, int leaving) {
         story["shared"] = StorySharedToJson(rec);
         if (leaving == ComboRando::GAME_MM && MM_StoryGetTermGear)
             story["termGear"] = MM_StoryGetTermGear();
+        if (leaving == ComboRando::GAME_OOT && SOH_StoryGetHyruleMask)
+            story["hyruleMask"] = SOH_StoryGetHyruleMask();
         if (leaving == ComboRando::GAME_OOT && SOH_StoryDepartureEntrance) {
             const int e = SOH_StoryDepartureEntrance();
             if (e >= 0)
@@ -3376,6 +3405,8 @@ int main(int argc, char** argv) {
     MM_SetForeignProvider = (FnSetForeignProviderMM)GetSym(mmModule, "MM_SetForeignProvider");
     MM_StoryGetTermGear = (FnGetInt)GetSym(mmModule, "MM_StoryGetTermGear");
     MM_StorySetTermGear = (FnSetInt)GetSym(mmModule, "MM_StorySetTermGear");
+    SOH_StoryGetHyruleMask = (FnGetInt)GetSym(sohModule, "SOH_StoryGetHyruleMask");
+    SOH_StorySetHyruleMask = (FnSetInt)GetSym(sohModule, "SOH_StorySetHyruleMask");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");

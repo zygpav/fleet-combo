@@ -234,6 +234,16 @@ extern "C" COMBO_EXPORT void SOH_SetForeignMaskProvider(FnPath maskDL) {
     sMaskDLPath = maskDL;
 }
 
+// The Termina mask Link wears in Hyrule (an MM item id, 0xFF for none), kept with the slot by the launcher
+// (container combo.story.hyruleMask).
+extern "C" COMBO_EXPORT int SOH_StoryGetHyruleMask(void) {
+    return sDrawnMask;
+}
+
+extern "C" COMBO_EXPORT void SOH_StorySetHyruleMask(int mmItem) {
+    sDrawnMask = IsMask(mmItem) ? mmItem : kItemNone;
+}
+
 // Player_PostLimbDrawGameplay, head limb: a Termina mask Hyrule has no model for, drawn from Majora's Mask's
 // mask display list on the head's matrix.
 extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
