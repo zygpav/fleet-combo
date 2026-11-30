@@ -10,7 +10,6 @@
 #include "BenPort.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/BenGui/CosmeticEditor.h"
-#include <libultraship/log/luslog.h>
 #include "assets/archives/schedule_dma_static/schedule_dma_static_yar.h"
 #include "assets/archives/icon_item_static/icon_item_static_yar.h"
 #include "assets/archives/icon_item_24_static/icon_item_24_static_yar.h"
@@ -3704,10 +3703,6 @@ void Message_DisplayOcarinaStaffImpl(PlayState* play, u16 ocarinaAction) {
     s16 noStop;
     s32 k;
     u32 i;
-#ifdef COMBO_BUILD
-    LUSLOG_INFO("[ComboShip] ocarina staff: action %d (msgMode %d, msgLength %d)", ocarinaAction, msgCtx->msgMode,
-                msgCtx->msgLength);
-#endif
 
     msgCtx->ocarinaAvailableSongs = 0;
 
@@ -4477,10 +4472,6 @@ void Message_DrawMain(PlayState* play, Gfx** gfxP) {
         if (YREG(0) != msgCtx->msgMode) {
             YREG(0) = msgCtx->msgMode;
             YREG(1) = msgCtx->ocarinaAction;
-#ifdef COMBO_BUILD
-            LUSLOG_INFO("[ComboShip] msg: mode %d text 0x%X ocarinaAction %d ocarinaMode %d", msgCtx->msgMode,
-                        msgCtx->currentTextId, msgCtx->ocarinaAction, play->msgCtx.ocarinaMode);
-#endif
         }
 
         switch (msgCtx->msgMode) {
@@ -5589,19 +5580,6 @@ void Message_Update(PlayState* play) {
     msgCtx->stickAdjY = input->rel.stick_y;
 
     avgScreenPosY = 0;
-#ifdef COMBO_BUILD
-    {
-        static u32 sDiagFrame = 0;
-        if ((msgCtx->msgMode >= MSGMODE_OCARINA_STARTING) && (msgCtx->msgMode <= MSGMODE_SETUP_DISPLAY_SONG_PLAYED) &&
-            ((sDiagFrame++ % 20) == 0)) {
-            OcarinaStaff* staff = AudioOcarina_GetPlayingStaff();
-            LUSLOG_INFO("[ComboShip] ocarina diag: mode %d msgLength %d staff state %d pos %d btn %d ocarinaMode %d "
-                        "pad 0x%X",
-                        msgCtx->msgMode, msgCtx->msgLength, staff->state, staff->pos, staff->buttonIndex,
-                        play->msgCtx.ocarinaMode, input->cur.button);
-        }
-    }
-#endif
 
     // If stickAdj is held, set a delay to allow the cursor to read the next input.
     // The first delay is given a longer time than all subsequent delays.

@@ -57,8 +57,21 @@ extern "C" COMBO_EXPORT void SOH_StoryPlayerName(unsigned char* out8) {
     if (out8 == nullptr) {
         return;
     }
+    // SoH keeps file names in its NES font codes (A = 0xAB, a = 0xC5, 0 = 0xA1, space = 0xDF); Majora's
+    // Mask uses 0-9 = 0x00, A-Z = 0x0A, a-z = 0x24, space = 0x3E.
     for (int i = 0; i < 8; i++) {
-        out8[i] = (unsigned char)gSaveContext.playerName[i];
+        const unsigned char c = (unsigned char)gSaveContext.playerName[i];
+        unsigned char mm = 0x3E;
+        if (c <= 0x3F) {
+            mm = c; // already in the shared low range
+        } else if (c >= 0xA1 && c <= 0xAA) {
+            mm = (unsigned char)(c - 0xA1);
+        } else if (c >= 0xAB && c <= 0xC4) {
+            mm = (unsigned char)(c - 0xAB + 0x0A);
+        } else if (c >= 0xC5 && c <= 0xDE) {
+            mm = (unsigned char)(c - 0xC5 + 0x24);
+        }
+        out8[i] = mm;
     }
 }
 
@@ -114,11 +127,17 @@ static void StoryApply(const ComboStoryShared& s) {
     if (CUR_UPG_VALUE(UPG_QUIVER) < std::max<int>(s.quiverTier, s.bow ? 1 : 0)) {
         Inventory_ChangeUpgrade(UPG_QUIVER, std::max<int>(s.quiverTier, 1));
     }
+    const bool hadMagic = gSaveContext.isMagicAcquired;
     if (s.magicTier >= 1) {
         gSaveContext.isMagicAcquired = true;
     }
     if (s.magicTier >= 2) {
         gSaveContext.isDoubleMagicAcquired = true;
+    }
+    if (!hadMagic && gSaveContext.isMagicAcquired) {
+        // A meter gained in Termina arrives full (TitleSetup already staged the refill target).
+        gSaveContext.magic = gSaveContext.isDoubleMagicAcquired ? 0x60 : 0x30;
+        gSaveContext.magicFillTarget = gSaveContext.magic;
     }
     if (s.doubleDefense && !gSaveContext.isDoubleDefenseAcquired) {
         gSaveContext.isDoubleDefenseAcquired = true;

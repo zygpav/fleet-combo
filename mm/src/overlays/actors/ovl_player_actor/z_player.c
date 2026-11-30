@@ -5,7 +5,6 @@
  */
 
 #include "global.h"
-#include <libultraship/log/luslog.h>
 #include "z64horse.h"
 #include "z64malloc.h"
 #include "z64quake.h"
@@ -17844,22 +17843,6 @@ void func_808525C4(PlayState* play, Player* this) {
 }
 
 void Player_Action_63(Player* this, PlayState* play) {
-#ifdef COMBO_BUILD
-    {
-        static s32 sLastKey = -1;
-        const s32 key = (this->unk_AA5 << 16) | ((this->skelAnime.mode & 0xF) << 12) |
-                        ((this->av2.actionVar2 & 0xF) << 8) |
-                        (((this->actor.flags & ACTOR_FLAG_OCARINA_INTERACTION) != 0) << 4) |
-                        (BEN_ANIM_EQUAL(this->skelAnime.animation, D_8085D17C[this->transformation]) ? 1 : 0);
-        if (key != sLastKey) {
-            sLastKey = key;
-            LUSLOG_INFO("[ComboShip] ocarina action: unkAA5 %d animMode %d actionVar2 %d ocarinaFlag %d startAnim %d",
-                        this->unk_AA5, this->skelAnime.mode, this->av2.actionVar2,
-                        (this->actor.flags & ACTOR_FLAG_OCARINA_INTERACTION) != 0,
-                        BEN_ANIM_EQUAL(this->skelAnime.animation, D_8085D17C[this->transformation]));
-        }
-    }
-#endif
     if ((this->unk_AA5 != PLAYER_UNKAA5_4) &&
         ((PlayerAnimation_Update(play, &this->skelAnime) &&
           (BEN_ANIM_EQUAL(this->skelAnime.animation, D_8085D17C[this->transformation]))) ||

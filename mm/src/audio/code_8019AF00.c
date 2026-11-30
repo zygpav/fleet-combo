@@ -5,7 +5,6 @@
 #include "2s2h/Enhancements/Audio/AudioEditor.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <libultraship/bridge/audiobridge.h>
-#include <libultraship/log/luslog.h>
 
 typedef struct {
     /* 0x0 */ s8 x;
@@ -3827,16 +3826,6 @@ void Audio_Noop3(void) {
 }
 
 void Audio_Update(void) {
-#ifdef COMBO_BUILD
-    {
-        static u32 sDiag = 0;
-        if ((sDiag++ % 120) == 0) {
-            LUSLOG_INFO("[ComboShip] audio diag: heapReset %d instrument %d inputEnabled %d playback %d flags 0x%X",
-                        (s32)gAudioHeapResetState, sOcarinaInstrumentId, sIsOcarinaInputEnabled,
-                        sPlaybackState, sOcarinaFlags);
-        }
-    }
-#endif
     if ((AudioSeq_UpdateAudioHeapReset() == 0) && !AudioSeq_ResetReverb()) {
         AudioOcarina_SetCustomSequence();
         AudioOcarina_Update();
