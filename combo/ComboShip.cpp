@@ -2764,6 +2764,8 @@ static FnStoryExport MM_StoryExport = nullptr;
 static FnStorySetPending SOH_StorySetPending = nullptr;
 static FnStorySetPending MM_StorySetPending = nullptr;
 static FnSetName MM_SetStoryPlayerName = nullptr;
+typedef void (*FnGetName8)(unsigned char*);
+static FnGetName8 SOH_StoryPlayerName = nullptr;
 
 static nlohmann::json StorySharedToJson(const ComboStoryShared& s) {
     return nlohmann::json{
@@ -2862,6 +2864,12 @@ static void Story_HandOff(int fileNum, int leaving) {
     if (leaving == ComboRando::GAME_OOT) {
         if (MM_StorySetPending)
             MM_StorySetPending(&rec);
+        // The live OoT save's name (the file-select name buffer is only valid while a file is created).
+        unsigned char name[8] = { 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E, 0x3E };
+        if (SOH_StoryPlayerName)
+            SOH_StoryPlayerName(name);
+        if (MM_SetStoryPlayerName)
+            MM_SetStoryPlayerName(name);
     } else {
         if (SOH_StorySetPending)
             SOH_StorySetPending(&rec);
@@ -3289,6 +3297,7 @@ int main(int argc, char** argv) {
     SOH_StorySetPending = (FnStorySetPending)GetSym(sohModule, "SOH_StorySetPending");
     MM_StorySetPending = (FnStorySetPending)GetSym(mmModule, "MM_StorySetPending");
     MM_SetStoryPlayerName = (FnSetName)GetSym(mmModule, "MM_SetStoryPlayerName");
+    SOH_StoryPlayerName = (FnGetName8)GetSym(sohModule, "SOH_StoryPlayerName");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");

@@ -52,6 +52,16 @@ extern "C" COMBO_EXPORT int SOH_StoryDepartureEntrance(void) {
     return gSaveContext.entranceIndex;
 }
 
+// The loaded file's name (8 font codes), for the matching Majora's Mask save.
+extern "C" COMBO_EXPORT void SOH_StoryPlayerName(unsigned char* out8) {
+    if (out8 == nullptr) {
+        return;
+    }
+    for (int i = 0; i < 8; i++) {
+        out8[i] = (unsigned char)gSaveContext.playerName[i];
+    }
+}
+
 extern "C" COMBO_EXPORT void SOH_StoryExport(ComboStoryShared* out) {
     if (out == nullptr) {
         return;

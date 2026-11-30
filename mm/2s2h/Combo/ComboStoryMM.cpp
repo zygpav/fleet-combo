@@ -295,6 +295,16 @@ extern "C" COMBO_EXPORT void MM_StorySetPending(const ComboStoryShared* rec) {
 
 // title_setup.c, story entry: after the slot's save is in gSaveContext.
 extern "C" void Combo_MMStoryApplyPending(void) {
+    // One name for both files: keep the MM save's name in step with the OoT file's.
+    bool named = false;
+    for (int i = 0; i < 8; i++) {
+        named = named || sPlayerName[i] != 0x3E;
+    }
+    if (gComboStoryMode && named) {
+        for (int i = 0; i < 8; i++) {
+            gSaveContext.save.saveInfo.playerData.playerName[i] = sPlayerName[i];
+        }
+    }
     if (gComboStoryMode && sHasPending) {
         StoryApply(sPending);
     }
