@@ -2774,6 +2774,12 @@ static FnInventory48 MM_StoryInventory = nullptr;
 static FnItemPath MM_ItemIconPath = nullptr;
 static FnItemPath MM_ItemNamePath = nullptr;
 static FnSetForeignProvider SOH_SetForeignProvider = nullptr;
+typedef int (*FnPage24)(unsigned char*);
+typedef void (*FnSetForeignProviderMM)(FnPage24, FnItemPath, FnItemPath);
+static FnPage24 SOH_StoryHyrulePage = nullptr;
+static FnItemPath SOH_ItemIconPath = nullptr;
+static FnItemPath SOH_ItemNamePath = nullptr;
+static FnSetForeignProviderMM MM_SetForeignProvider = nullptr;
 // Only the bound story slot's MM save, and only while it is the one resident in 2ship.
 static int Story_MMInventory(unsigned char* out48) {
     if (g_StorySlot < 0 || g_MmSaveInMemorySlot != g_StorySlot || !MM_StoryInventory)
@@ -2844,6 +2850,12 @@ static void Story_Bind(int fileNum, bool on) {
             SOH_SetForeignProvider(&Story_MMInventory, MM_ItemIconPath, MM_ItemNamePath);
         else
             SOH_SetForeignProvider(nullptr, nullptr, nullptr);
+    }
+    if (MM_SetForeignProvider) {
+        if (on && SOH_StoryHyrulePage && SOH_ItemIconPath)
+            MM_SetForeignProvider(SOH_StoryHyrulePage, SOH_ItemIconPath, SOH_ItemNamePath);
+        else
+            MM_SetForeignProvider(nullptr, nullptr, nullptr);
     }
     if (SOH_SetStoryMode)
         SOH_SetStoryMode(on ? 1 : 0);
@@ -3322,6 +3334,10 @@ int main(int argc, char** argv) {
     MM_ItemIconPath = (FnItemPath)GetSym(mmModule, "MM_ItemIconPath");
     MM_ItemNamePath = (FnItemPath)GetSym(mmModule, "MM_ItemNamePath");
     SOH_SetForeignProvider = (FnSetForeignProvider)GetSym(sohModule, "SOH_SetForeignProvider");
+    SOH_StoryHyrulePage = (FnPage24)GetSym(sohModule, "SOH_StoryHyrulePage");
+    SOH_ItemIconPath = (FnItemPath)GetSym(sohModule, "SOH_ItemIconPath");
+    SOH_ItemNamePath = (FnItemPath)GetSym(sohModule, "SOH_ItemNamePath");
+    MM_SetForeignProvider = (FnSetForeignProviderMM)GetSym(mmModule, "MM_SetForeignProvider");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");

@@ -5,6 +5,22 @@
  */
 
 #include "z_kaleido_scope.h"
+#ifdef COMBO_BUILD
+// ComboShip Story mode: the Hyrule side of Select Item (2s2h/Combo/ComboForeignPageMM.cpp).
+int Combo_MMForeignPageAvailable(void);
+int Combo_MMForeignPageActive(void);
+void Combo_MMForeignPageToggle(PlayState* play);
+void Combo_MMForeignPageUpdate(PlayState* play);
+void Combo_MMForeignPageDraw(PlayState* play);
+int Combo_MMForeignPageDrawName(PlayState* play);
+#define COMBO_DRAW_ITEM_SELECT(play) \
+    (Combo_MMForeignPageActive() ? Combo_MMForeignPageDraw(play) : KaleidoScope_DrawItemSelect(play))
+#define COMBO_UPDATE_ITEM_CURSOR(play) \
+    (Combo_MMForeignPageActive() ? Combo_MMForeignPageUpdate(play) : KaleidoScope_UpdateItemCursor(play))
+#else
+#define COMBO_DRAW_ITEM_SELECT(play) KaleidoScope_DrawItemSelect(play)
+#define COMBO_UPDATE_ITEM_CURSOR(play) KaleidoScope_UpdateItemCursor(play)
+#endif
 #include "z64map.h"
 #include "z64skybox.h"
 #include "z64view.h"
@@ -551,6 +567,14 @@ void KaleidoScope_HandlePageToggles(PlayState* play, Input* input) {
         return;
     }
 
+#ifdef COMBO_BUILD
+    // Story mode: L flips Select Item between Termina and Hyrule.
+    if ((pauseCtx->pageIndex == PAUSE_ITEM) && Combo_MMForeignPageAvailable() &&
+        CHECK_BTN_ALL(input->press.button, BTN_L)) {
+        Combo_MMForeignPageToggle(play);
+        return;
+    }
+#endif
     if (CHECK_BTN_ALL(input->cur.button, BTN_DRIGHT) || CHECK_BTN_ALL(input->press.button, BTN_R)) {
         if (!GameInteractor_Should(VB_KALEIDO_SWITCH_PAGE_WITH_DPAD, true, BTN_DRIGHT)) {
             return;
@@ -758,7 +782,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
             POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
 
             GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, PAUSE_ITEM);
-            KaleidoScope_DrawItemSelect(play);
+            COMBO_DRAW_ITEM_SELECT(play);
             GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, PAUSE_ITEM);
         }
 
@@ -861,7 +885,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
                         KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx, sItemPageBgTextures);
 
                     GameInteractor_ExecuteBeforeKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
-                    KaleidoScope_DrawItemSelect(play);
+                    COMBO_DRAW_ITEM_SELECT(play);
                     GameInteractor_ExecuteAfterKaleidoDrawPage(pauseCtx, pauseCtx->pageIndex);
                 }
                 break;
@@ -1286,6 +1310,11 @@ void KaleidoScope_DrawInfoPanel(PlayState* play) {
                       ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
     gDPSetEnvColor(POLY_OPA_DISP++, 20, 30, 40, 0);
 
+#ifdef COMBO_BUILD
+    if (Combo_MMForeignPageDrawName(play)) {
+        // the Hyrule side of Select Item names its own items
+    } else
+#endif
     if (pauseCtx->itemDescriptionOn ||
         ((pauseCtx->state == PAUSE_STATE_MAIN) && (pauseCtx->namedItem != PAUSE_ITEM_NONE) &&
          (pauseCtx->nameDisplayTimer < 40) &&
@@ -4289,7 +4318,7 @@ void KaleidoScope_Update(PlayState* play) {
         if (!IS_PAUSE_STATE_GAMEOVER(pauseCtx)) {
             switch (pauseCtx->pageIndex) {
                 case PAUSE_ITEM:
-                    KaleidoScope_UpdateItemCursor(play);
+                    COMBO_UPDATE_ITEM_CURSOR(play);
                     break;
 
                 case PAUSE_MAP:

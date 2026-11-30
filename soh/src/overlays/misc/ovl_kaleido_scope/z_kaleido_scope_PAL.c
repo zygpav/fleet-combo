@@ -760,6 +760,17 @@ static void* iconNameTextures[] = {
     gBiggoronsSwordItemNameJPNTex,
 };
 
+#ifdef COMBO_BUILD
+// ComboShip Story mode: OoT's English item name texture, for Termina's Hyrule page.
+const char* Combo_OoTItemNamePath(int item) {
+    if (item < 0 || item >= 123) {
+        return NULL;
+    }
+    return (const char*)iconNameTextures[item];
+}
+#endif
+
+
 // SOH [NTSC] - Fit in JPN textures, resulting in changes to offsets when indexed
 static void* mapNameTextures[] = {
     // LANGUAGE_ENG

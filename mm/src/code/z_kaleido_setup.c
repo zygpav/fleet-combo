@@ -128,6 +128,12 @@ void KaleidoSetup_Update(PlayState* play) {
             gSaveContext.prevHudVisibility = gSaveContext.hudVisibility;
             pauseCtx->itemDescriptionOn = false;
             pauseCtx->state = PAUSE_STATE_OPENING_0;
+#ifdef COMBO_BUILD
+            {
+                void Combo_MMForeignPageReset(void);
+                Combo_MMForeignPageReset(); // Story mode: Select Item opens on the Termina side
+            }
+#endif
             func_800F4A10(play);
             // Set next page mode to scroll left
             pauseCtx->nextPageMode = pauseCtx->pageIndex * 2 + 1;

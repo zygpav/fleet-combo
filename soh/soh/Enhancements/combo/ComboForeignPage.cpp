@@ -307,4 +307,68 @@ extern "C" int Combo_ForeignPageDrawName(PlayState* play) {
     return 1;
 }
 
+// --- What Termina's pause menu shows on its Hyrule side (mm ComboForeignPageMM.cpp) ----------------------
+// Six by four, OoT item ids (0xFF = empty): Hyrule-only items, trade items and upgrades, then the
+// equipment Link owns (swords and shields, tunics and boots).
+
+extern "C" const char* Combo_OoTItemNamePath(int item); // z_kaleido_scope_PAL.c (English names)
+
+namespace {
+u8 Owned(u8 item) {
+    return (INV_CONTENT(item) == item) ? item : ITEM_NONE;
+}
+u8 OwnedEquip(int type, int inv, u8 item) {
+    return CHECK_OWNED_EQUIP(type, inv) ? item : ITEM_NONE;
+}
+} // namespace
+
+extern "C" COMBO_EXPORT int SOH_StoryHyrulePage(unsigned char* out24) {
+    if (out24 == nullptr || gSaveContext.fileNum > 2) {
+        return 0;
+    }
+    const u8 strength[4] = { ITEM_NONE, ITEM_BRACELET, ITEM_GAUNTLETS_SILVER, ITEM_GAUNTLETS_GOLD };
+    const u8 scale[3] = { ITEM_NONE, ITEM_SCALE_SILVER, ITEM_SCALE_GOLDEN };
+    const int str = CUR_UPG_VALUE(UPG_STRENGTH);
+    const int scl = CUR_UPG_VALUE(UPG_SCALE);
+    const u8 page[24] = {
+        // Row 1: the tools and spells Termina never had
+        Owned(ITEM_SLINGSHOT), Owned(ITEM_BOOMERANG), Owned(ITEM_HAMMER), Owned(ITEM_DINS_FIRE),
+        Owned(ITEM_FARORES_WIND), Owned(ITEM_NAYRUS_LOVE),
+        // Row 2: trade items, the Longshot, strength and scale
+        gSaveContext.inventory.items[SLOT_TRADE_CHILD], gSaveContext.inventory.items[SLOT_TRADE_ADULT],
+        (INV_CONTENT(ITEM_LONGSHOT) == ITEM_LONGSHOT) ? (u8)ITEM_LONGSHOT : (u8)ITEM_NONE,
+        (str >= 1 && str <= 3) ? strength[str] : (u8)ITEM_NONE, (scl >= 1 && scl <= 2) ? scale[scl] : (u8)ITEM_NONE,
+        ITEM_NONE,
+        // Row 3: swords and shields
+        OwnedEquip(EQUIP_TYPE_SWORD, EQUIP_INV_SWORD_KOKIRI, ITEM_SWORD_KOKIRI),
+        OwnedEquip(EQUIP_TYPE_SWORD, EQUIP_INV_SWORD_MASTER, ITEM_SWORD_MASTER),
+        OwnedEquip(EQUIP_TYPE_SWORD, EQUIP_INV_SWORD_BIGGORON, ITEM_SWORD_BGS),
+        OwnedEquip(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_DEKU, ITEM_SHIELD_DEKU),
+        OwnedEquip(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_HYLIAN, ITEM_SHIELD_HYLIAN),
+        OwnedEquip(EQUIP_TYPE_SHIELD, EQUIP_INV_SHIELD_MIRROR, ITEM_SHIELD_MIRROR),
+        // Row 4: tunics and boots
+        OwnedEquip(EQUIP_TYPE_TUNIC, EQUIP_INV_TUNIC_KOKIRI, ITEM_TUNIC_KOKIRI),
+        OwnedEquip(EQUIP_TYPE_TUNIC, EQUIP_INV_TUNIC_GORON, ITEM_TUNIC_GORON),
+        OwnedEquip(EQUIP_TYPE_TUNIC, EQUIP_INV_TUNIC_ZORA, ITEM_TUNIC_ZORA),
+        OwnedEquip(EQUIP_TYPE_BOOTS, EQUIP_INV_BOOTS_KOKIRI, ITEM_BOOTS_KOKIRI),
+        OwnedEquip(EQUIP_TYPE_BOOTS, EQUIP_INV_BOOTS_IRON, ITEM_BOOTS_IRON),
+        OwnedEquip(EQUIP_TYPE_BOOTS, EQUIP_INV_BOOTS_HOVER, ITEM_BOOTS_HOVER),
+    };
+    for (int i = 0; i < 24; i++) {
+        out24[i] = page[i];
+    }
+    return 1;
+}
+
+extern "C" COMBO_EXPORT const char* SOH_ItemIconPath(int item) {
+    if (item < 0 || item > ITEM_SCALE_GOLDEN) {
+        return nullptr;
+    }
+    return (const char*)gItemIcons[item];
+}
+
+extern "C" COMBO_EXPORT const char* SOH_ItemNamePath(int item) {
+    return Combo_OoTItemNamePath(item);
+}
+
 #endif // COMBO_BUILD
