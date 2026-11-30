@@ -20,6 +20,10 @@ extern int gComboStoryMode;
 extern PlayState* gPlayState;
 }
 
+// Outside the anonymous namespace: OPEN_DISPS declares the frame-interpolation calls at block scope, and
+// inside a namespace those would name namespace-scoped (unresolved) functions.
+static void KegDraw(Actor* thisx, PlayState* play);
+
 namespace {
 
 constexpr s16 kKegFuse = 160;          // frames from being set down to the blast (a bomb burns 70)
@@ -29,22 +33,6 @@ constexpr f32 kExtraRadiusPerFrame = 14.0f; // on top of the bomb's 8/frame: abo
 bool sPending = false;
 EnBom* sKeg = nullptr;
 bool sHooked = false;
-
-void KegDraw(Actor* thisx, PlayState* play) {
-    EnBom* bom = (EnBom*)thisx;
-    if (thisx->params != BOMB_BODY) {
-        return;
-    }
-    OPEN_DISPS(play->state.gfxCtx);
-    Gfx_SetupDL_25Opa(play->state.gfxCtx);
-    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
-    // The fuse's glow, as Hyrule's bomb flashes red before it blows.
-    gDPSetEnvColor(POLY_OPA_DISP++, 255, 255 - (s16)bom->flashIntensity, 255 - (s16)bom->flashIntensity, 255);
-    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)"__OTR__@mm:overlays/ovl_En_Bom/gPowderKegBarrelDL");
-    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)"__OTR__@mm:overlays/ovl_En_Bom/gPowderKegGoronSkullDL");
-    CLOSE_DISPS(play->state.gfxCtx);
-    Collider_UpdateSpheres(0, &bom->explosionCollider);
-}
 
 // After EnBom's own update each frame.
 void KegUpdate(void* actorPtr) {
@@ -136,6 +124,23 @@ void EnsureHooks() {
 }
 
 } // namespace
+
+static void KegDraw(Actor* thisx, PlayState* play) {
+    EnBom* bom = (EnBom*)thisx;
+    if (thisx->params != BOMB_BODY) {
+        return;
+    }
+    OPEN_DISPS(play->state.gfxCtx);
+    Gfx_SetupDL_25Opa(play->state.gfxCtx);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    // The fuse's glow, as Hyrule's bomb flashes red before it blows.
+    gDPSetEnvColor(POLY_OPA_DISP++, 255, 255 - (s16)bom->flashIntensity, 255 - (s16)bom->flashIntensity, 255);
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)"__OTR__@mm:overlays/ovl_En_Bom/gPowderKegBarrelDL");
+    gSPDisplayList(POLY_OPA_DISP++, (Gfx*)"__OTR__@mm:overlays/ovl_En_Bom/gPowderKegGoronSkullDL");
+    CLOSE_DISPS(play->state.gfxCtx);
+    Collider_UpdateSpheres(0, &bom->explosionCollider);
+}
+
 
 // Called on the game thread whenever the Termina page draws, so the hooks are in before a keg is readied.
 extern "C" void Combo_PowderKegEnsureHooks(void) {
