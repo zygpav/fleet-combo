@@ -20,6 +20,8 @@ extern "C" {
 #include "overlays/kaleido_scope/ovl_kaleido_scope/z_kaleido_scope.h"
 #include "interface/parameter_static/parameter_static.h"
 extern int gComboStoryMode;
+void ResourceMgr_PatchGfxByName(const char* path, const char* patchName, int index, Gfx instruction);
+void ResourceMgr_UnpatchGfxByName(const char* path, const char* patchName);
 }
 
 namespace {
@@ -439,7 +441,7 @@ extern "C" void Combo_MMForeignPageDraw(PlayState* play) {
         if (sItems[i] != kItemNone && IsWorn(sItems[i])) {
             gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
             gSPVertex(POLY_OPA_DISP++, (uintptr_t)&pauseCtx->itemVtx[j], 4, 0);
-            POLY_OPA_DISP = Gfx_DrawTexQuadIA8(POLY_OPA_DISP, gEquippedItemOutlineTex, 32, 32, 0);
+            POLY_OPA_DISP = Gfx_DrawTexQuadIA8(POLY_OPA_DISP, (TexturePtr)gEquippedItemOutlineTex, 32, 32, 0);
         }
     }
     gDPPipeSync(POLY_OPA_DISP++);
