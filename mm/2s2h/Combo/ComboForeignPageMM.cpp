@@ -133,14 +133,16 @@ const TunicPatch kTunicPatches[] = {
 };
 bool sTunicPatched = false;
 
-void ApplyTunic() {
+// force: patch again even if already patched (the display lists can be reloaded from the archive, which
+// drops patches; re-patching is idempotent).
+void ApplyTunic(bool force = false) {
     const bool userColour = CVarGetInteger("gCosmetic.Player.HumanTunic.Changed", 0) != 0;
     const bool want = gComboStoryMode && sTermTunic != TERM_TUNIC_KOKIRI && !userColour;
     if (want) {
         // OoT's tunic colours (z_player_lib.c sTunicColors).
         const u8 rgb[3][3] = { { 30, 105, 27 }, { 100, 20, 0 }, { 0, 60, 100 } };
         sStoryTunic[0] = gsDPSetPrimColor(0, 0, rgb[sTermTunic][0], rgb[sTermTunic][1], rgb[sTermTunic][2], 255);
-        if (!sTunicPatched) {
+        if (!sTunicPatched || force) {
             for (const TunicPatch& p : kTunicPatches) {
                 ResourceMgr_PatchGfxByName(p.dl, p.name, p.index, gsSPDisplayList(sStoryTunic));
             }
@@ -235,6 +237,9 @@ void RegisterGearHooks() {
         return;
     }
     sDone = true;
+    // Each time Link is spawned (new scene, file load) the tunic patch is put back on.
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorInit>(ACTOR_PLAYER,
+                                                                                  [](Actor*) { ApplyTunic(true); });
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorUpdate>(ACTOR_PLAYER,
                                                                                     [](Actor* actor) {
                                                                                         HoverBootsUpdate(actor);
