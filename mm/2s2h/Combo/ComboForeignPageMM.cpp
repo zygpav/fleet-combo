@@ -44,6 +44,9 @@ s16 sSavedY = 0;
 
 // --- Hyrule gear worn in Termina ---------------------------------------------------------------------------
 // OoT item ids (soh/include/z64item.h).
+constexpr int kOoTShieldDeku = 0x3E;
+constexpr int kOoTShieldHylian = 0x3F;
+constexpr int kOoTShieldMirror = 0x40;
 constexpr int kOoTTunicKokiri = 0x41;
 constexpr int kOoTTunicGoron = 0x42;
 constexpr int kOoTTunicZora = 0x43;
@@ -55,11 +58,17 @@ enum TermBoots { TERM_BOOTS_NORMAL, TERM_BOOTS_IRON, TERM_BOOTS_HOVER };
 enum TermTunic { TERM_TUNIC_KOKIRI, TERM_TUNIC_GORON, TERM_TUNIC_ZORA };
 int sTermBoots = TERM_BOOTS_NORMAL;
 int sTermTunic = TERM_TUNIC_KOKIRI;
+// A Hyrule shield on Link's arm in place of his own: 0 = his own, else 1 + (OoT shield - Deku Shield).
+int sTermShield = 0;
 
-// What works in Termina so far: the tunics (Link's tunic takes their colour) and all three boots.
-// Weapons and the rest follow in later stages.
+// What works in Termina so far: the tunics (Link's tunic takes their colour), all three boots, and the
+// shields (Termina's own shield models: the Deku and Hylian Shields carry as the Hero's Shield, the Mirror
+// Shield as Termina's Mirror Shield, light reflection included). Weapons and the rest follow later.
 bool UsableHere(int ootItem) {
     switch (ootItem) {
+        case kOoTShieldDeku:
+        case kOoTShieldHylian:
+        case kOoTShieldMirror:
         case kOoTTunicKokiri:
         case kOoTTunicGoron:
         case kOoTTunicZora:
@@ -74,6 +83,10 @@ bool UsableHere(int ootItem) {
 
 bool IsWorn(int ootItem) {
     switch (ootItem) {
+        case kOoTShieldDeku:
+        case kOoTShieldHylian:
+        case kOoTShieldMirror:
+            return sTermShield == 1 + (ootItem - kOoTShieldDeku);
         case kOoTTunicKokiri:
             return sTermTunic == TERM_TUNIC_KOKIRI;
         case kOoTTunicGoron:
@@ -196,6 +209,24 @@ void IronBootsUpdate(PlayState* play, Actor* actor) {
     }
 }
 
+// The shield override: Player_SetEquipmentData puts Link's own shield back whenever it runs, so this
+// re-applies after every update (before the frame is drawn).
+bool sShieldApplied = false;
+
+void ShieldUpdate(Actor* actor) {
+    Player* player = (Player*)actor;
+    if (gComboStoryMode && sTermShield != 0 && player->transformation == PLAYER_FORM_HUMAN) {
+        player->currentShield =
+            (sTermShield == 1 + (kOoTShieldMirror - kOoTShieldDeku)) ? PLAYER_SHIELD_MIRROR_SHIELD : PLAYER_SHIELD_HEROS_SHIELD;
+        sShieldApplied = true;
+    } else if (sShieldApplied) {
+        sShieldApplied = false;
+        if (player->transformation == PLAYER_FORM_HUMAN) {
+            player->currentShield = GET_CUR_EQUIP_VALUE(EQUIP_TYPE_SHIELD);
+        }
+    }
+}
+
 void RegisterGearHooks() {
     static bool sDone = false;
     if (sDone || GameInteractor::Instance == nullptr) {
@@ -205,6 +236,7 @@ void RegisterGearHooks() {
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorUpdate>(ACTOR_PLAYER,
                                                                                     [](Actor* actor) {
                                                                                         HoverBootsUpdate(actor);
+                                                                                        ShieldUpdate(actor);
                                                                                         if (gPlayState != nullptr) {
                                                                                             IronBootsUpdate(gPlayState,
                                                                                                             actor);
@@ -230,6 +262,14 @@ bool WearGear(int ootItem) {
         case kOoTBootsIron:
             sTermBoots = (sTermBoots == TERM_BOOTS_IRON) ? TERM_BOOTS_NORMAL : TERM_BOOTS_IRON;
             return true;
+        case kOoTShieldDeku:
+        case kOoTShieldHylian:
+        case kOoTShieldMirror: {
+            // A again on the worn shield gives Link his own shield back.
+            const int want = 1 + (ootItem - kOoTShieldDeku);
+            sTermShield = (sTermShield == want) ? 0 : want;
+            return true;
+        }
         default:
             return false;
     }
@@ -252,10 +292,10 @@ extern "C" COMBO_EXPORT void MM_SetForeignProvider(FnPage page, FnPath icon, FnP
     RegisterGearHooks();
 }
 
-// The Hyrule gear Link wears in Termina: boots in the low nibble, tunic in the next. The launcher keeps it
+// The Hyrule gear Link wears in Termina: boots in the low nibble, tunic in the next, shield in the third. The launcher keeps it
 // with the slot (container combo.story.termGear) and hands it back when the slot is bound.
 extern "C" COMBO_EXPORT int MM_StoryGetTermGear(void) {
-    return (sTermBoots & 0xF) | ((sTermTunic & 0xF) << 4);
+    return (sTermBoots & 0xF) | ((sTermTunic & 0xF) << 4) | ((sTermShield & 0xF) << 8);
 }
 
 extern "C" COMBO_EXPORT void MM_StorySetTermGear(int gear) {
@@ -263,6 +303,8 @@ extern "C" COMBO_EXPORT void MM_StorySetTermGear(int gear) {
     const int tunic = (gear >> 4) & 0xF;
     sTermBoots = (boots <= TERM_BOOTS_HOVER) ? boots : TERM_BOOTS_NORMAL;
     sTermTunic = (tunic <= TERM_TUNIC_ZORA) ? tunic : TERM_TUNIC_KOKIRI;
+    const int shield = (gear >> 8) & 0xF;
+    sTermShield = (shield <= 3) ? shield : 0;
     ApplyTunic();
 }
 
