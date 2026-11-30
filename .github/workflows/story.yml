@@ -1,0 +1,92 @@
+name: Story build
+
+# Windows build of the story-mode ComboShip fork. The packaged runtime is pushed to the
+# `story-bin` branch (artifacts can't be downloaded from the test machine's sandbox).
+
+on:
+  push:
+    branches: [story]
+  workflow_dispatch:
+
+concurrency:
+  group: story-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache build dir (vcpkg + CMake)
+        uses: actions/cache@v5
+        with:
+          path: build/x64
+          key: story-x64-${{ github.sha }}
+          restore-keys: story-x64-
+
+      - name: Configure
+        env:
+          VCPKG_ROOT: ${{ github.workspace }}/build/x64/vcpkg
+        run: cmake -B build/x64 -S . -G "Visual Studio 17 2022" -A x64
+
+      - name: Build libultraship
+        run: cmake --build build/x64 --target libultraship --config Release -- /m
+      - name: Build soh
+        run: cmake --build build/x64 --target soh --config Release -- /m
+      - name: Build 2ship
+        run: cmake --build build/x64 --target 2ship --config Release -- /m
+      - name: Build comboui
+        run: cmake --build build/x64 --target comboui --config Release -- /m
+      - name: Build ComboShip
+        run: cmake --build build/x64 --target ComboShip --config Release -- /m
+      - name: Generate soh.o2r
+        run: cmake --build build/x64 --target GenerateSohOtr --config Release
+      - name: Generate 2ship.o2r
+        run: cmake --build build/x64 --target Generate2ShipOtr --config Release
+
+      - name: Package (cpack ZIP)
+        working-directory: build/x64
+        run: cpack -G ZIP -C Release
+
+      - name: Stage package contents
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem _packages/*.zip | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath _packages/stage -Force
+          Get-ChildItem _packages/stage -Recurse -Include *.pdb | Remove-Item -Force
+          Get-ChildItem _packages/stage -Recurse | Where-Object { -not $_.PSIsContainer } |
+            Sort-Object Length -Descending | Select-Object -First 8 FullName, Length | Format-Table -AutoSize
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ComboShip-Story-windows
+          path: _packages/stage
+          if-no-files-found: error
+
+      - name: Publish to story-bin branch
+        shell: bash
+        run: |
+          set -e
+          cd _packages/stage
+          # Single-level folder: the cpack tree may have one top directory.
+          git init -q -b story-bin
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "ComboShip Story build ${{ github.run_id }} (${{ github.sha }})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" story-bin
