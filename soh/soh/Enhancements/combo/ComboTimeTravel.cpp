@@ -1,0 +1,191 @@
+// ComboShip Story mode, phase 2: the Song of Time chooses Link's age and Hyrule's era, separately.
+//
+// Playing the Song of Time in Hyrule (anywhere that isn't one of the song's own spots: time blocks, the
+// Door of Time, ocarina spots, frogs, Gossip Stones) asks:
+//   - Link's age:  child Link grows up / adult Link becomes a child; the world stays in the era it is in.
+//   - The era:     Hyrule moves to the other era (seven years on, or back); Link stays the age he is.
+//   - Stay.
+// The era is which of the scene's layers is loaded (Play_Init asks Combo_StoryEraIsAdult instead of Link's
+// age), so an adult Link can walk the child era and a child Link the adult one. Everything else in Hyrule
+// still goes by Link's own age, as it always has. Doing both is plain time travel.
+//
+// The era is kept with the slot (bits 10-11 of combo.story.hyruleMask: 0 = follows Link's age,
+// 1 = child era, 2 = adult era).
+#ifdef COMBO_BUILD
+
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/Enhancements/custom-message/CustomMessageManager.h"
+#include "soh/Enhancements/custom-message/CustomMessageTypes.h"
+#include "soh/Enhancements/SwitchAge.h"
+#include <string>
+
+extern "C" {
+#include "z64.h"
+#include "macros.h"
+#include "functions.h"
+#include "variables.h"
+extern int gComboStoryMode;
+extern PlayState* gPlayState;
+}
+
+namespace {
+
+enum Era { ERA_FOLLOW_AGE = 0, ERA_CHILD = 1, ERA_ADULT = 2 };
+enum State { TT_OFF, TT_WAIT_CLOSE, TT_PROMPT };
+
+int sEra = ERA_FOLLOW_AGE;
+int sState = TT_OFF;
+bool sHooked = false;
+CustomMessage sPromptMsg;
+
+bool EraIsAdult() {
+    if (sEra == ERA_CHILD) {
+        return false;
+    }
+    if (sEra == ERA_ADULT) {
+        return true;
+    }
+    return LINK_IS_ADULT;
+}
+
+// The era after Link's age changes to `adult`: whatever it is now, stated explicitly unless it matches.
+void KeepEraAcrossAgeChange(bool adultAfter) {
+    const bool eraAdult = EraIsAdult();
+    sEra = (eraAdult == adultAfter) ? ERA_FOLLOW_AGE : (eraAdult ? ERA_ADULT : ERA_CHILD);
+}
+
+void HoldLink(PlayState* play, bool hold) {
+    Player* player = GET_PLAYER(play);
+    if (player == nullptr) {
+        return;
+    }
+    if (hold) {
+        player->stateFlags1 |= PLAYER_STATE1_IN_CUTSCENE;
+    } else {
+        player->stateFlags1 &= ~PLAYER_STATE1_IN_CUTSCENE;
+    }
+}
+
+// Reload the scene with Link where he stands (SwitchAge's respawn, without the age switch).
+void ReloadInPlace(PlayState* play) {
+    Player* player = GET_PLAYER(play);
+    gSaveContext.respawnFlag = 1;
+    play->nextEntranceIndex = gSaveContext.entranceIndex;
+    gSaveContext.respawn[RESPAWN_MODE_DOWN].entranceIndex = play->nextEntranceIndex;
+    gSaveContext.respawn[RESPAWN_MODE_DOWN].roomIndex = play->roomCtx.curRoom.num;
+    gSaveContext.respawn[RESPAWN_MODE_DOWN].pos = player->actor.world.pos;
+    gSaveContext.respawn[RESPAWN_MODE_DOWN].yaw = player->actor.shape.rot.y;
+    gSaveContext.entranceSpeed = 0.0f;
+    if (play->roomCtx.curRoom.behaviorType2 < 4) {
+        gSaveContext.respawn[RESPAWN_MODE_DOWN].playerParams = 0x0DFF;
+    } else {
+        gSaveContext.respawn[RESPAWN_MODE_DOWN].playerParams = 0x0D00 | GET_ACTIVE_CAM(play)->camDataIdx;
+    }
+    play->transitionTrigger = TRANS_TRIGGER_START;
+    play->transitionType = TRANS_TYPE_FADE_WHITE;
+    gSaveContext.nextTransitionType = TRANS_TYPE_FADE_WHITE;
+}
+
+void BuildPrompt() {
+    const std::string age = LINK_IS_ADULT ? "Become a child" : "Grow up";
+    const std::string era = EraIsAdult() ? "Return to the past" : "Go to the future";
+    sPromptMsg = CustomMessage(std::string("\x08The %bSong of Time%w echoes...&") + CustomMessage::THREE_WAY_CHOICE() +
+                                   "%g" + age + "&" + era + "&Stay%w\x09",
+                               TEXTBOX_TYPE_BLUE);
+}
+
+bool NearSongSpot(PlayState* play) {
+    Actor* player = &GET_PLAYER(play)->actor;
+    return Actor_FindNearby(play, player, ACTOR_OBJ_WARP2BLOCK, ACTORCAT_ITEMACTION, 300.0f) ||
+           Actor_FindNearby(play, player, ACTOR_OBJ_TIMEBLOCK, ACTORCAT_ITEMACTION, 300.0f) ||
+           Actor_FindNearby(play, player, ACTOR_EN_OKARINA_TAG, ACTORCAT_PROP, 120.0f) ||
+           Actor_FindNearby(play, player, ACTOR_DOOR_TOKI, ACTORCAT_BG, 500.0f) ||
+           Actor_FindNearby(play, player, ACTOR_EN_FR, ACTORCAT_NPC, 300.0f) ||
+           Actor_FindNearby(play, player, ACTOR_EN_GS, ACTORCAT_NPC, 300.0f);
+}
+
+void OnSongAction() {
+    PlayState* play = gPlayState;
+    if (!gComboStoryMode || play == nullptr || sState != TT_OFF) {
+        return;
+    }
+    if (play->msgCtx.lastPlayedSong != OCARINA_SONG_TIME || NearSongSpot(play)) {
+        return;
+    }
+    sState = TT_WAIT_CLOSE;
+}
+
+void OnFrame() {
+    PlayState* play = gPlayState;
+    if (play == nullptr || sState == TT_OFF) {
+        return;
+    }
+    MessageContext* msgCtx = &play->msgCtx;
+    switch (sState) {
+        case TT_WAIT_CLOSE:
+            if (msgCtx->msgMode != MSGMODE_NONE) {
+                return; // the ocarina's own textbox is still closing
+            }
+            HoldLink(play, true);
+            BuildPrompt();
+            Message_StartTextbox(play, TEXT_COMBO_STORY_TIME, NULL);
+            sState = TT_PROMPT;
+            return;
+        case TT_PROMPT: {
+            if (msgCtx->msgMode != MSGMODE_NONE) {
+                return;
+            }
+            HoldLink(play, false);
+            sState = TT_OFF;
+            const int choice = msgCtx->choiceIndex;
+            if (choice == 0) {
+                KeepEraAcrossAgeChange(!LINK_IS_ADULT);
+                SwitchAge(); // reloads the scene with Link where he stands, the other age
+            } else if (choice == 1) {
+                const bool toAdult = !EraIsAdult();
+                sEra = (toAdult == (bool)LINK_IS_ADULT) ? ERA_FOLLOW_AGE : (toAdult ? ERA_ADULT : ERA_CHILD);
+                ReloadInPlace(play);
+            }
+            return;
+        }
+    }
+}
+
+void EnsureHooks() {
+    if (sHooked || GameInteractor::Instance == nullptr) {
+        return;
+    }
+    sHooked = true;
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnOcarinaSongAction>([]() { OnSongAction(); });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnGameFrameUpdate>([]() { OnFrame(); });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t) { sState = TT_OFF; });
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnOpenText>(
+        TEXT_COMBO_STORY_TIME, [](uint16_t* textId, bool* loadFromMessageTable) {
+            sPromptMsg.LoadIntoFont();
+            *loadFromMessageTable = false;
+        });
+}
+
+} // namespace
+
+// Play_Init: which era's scene layers to load.
+extern "C" int Combo_StoryEraIsAdult(void) {
+    if (!gComboStoryMode) {
+        return LINK_IS_ADULT;
+    }
+    return EraIsAdult() ? 1 : 0;
+}
+
+extern "C" int Combo_StoryEraGet(void) {
+    return sEra;
+}
+
+extern "C" void Combo_StoryEraSet(int era) {
+    sEra = (era == ERA_CHILD || era == ERA_ADULT) ? era : ERA_FOLLOW_AGE;
+}
+
+extern "C" void Combo_StoryTimeEnsureHooks(void) {
+    EnsureHooks();
+}
+
+#endif // COMBO_BUILD

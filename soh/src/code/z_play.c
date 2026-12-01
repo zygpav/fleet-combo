@@ -17,6 +17,15 @@
 #include <time.h>
 #include <assert.h>
 
+#ifdef COMBO_BUILD
+// ComboShip Story mode: the era (which scene layers load) can differ from Link's age
+// (soh/Enhancements/combo/ComboTimeTravel.cpp).
+int Combo_StoryEraIsAdult(void);
+#define COMBO_ERA_IS_ADULT (Combo_StoryEraIsAdult() != 0)
+#else
+#define COMBO_ERA_IS_ADULT LINK_IS_ADULT
+#endif
+
 TransitionUnk sTrnsnUnk;
 s32 gTrnsnUnkState;
 VisMono gPlayVisMono;
@@ -447,11 +456,11 @@ void Play_Init(GameState* thisx) {
         gSaveContext.nayrusLoveTimer = 0;
         Magic_Reset(play);
         gSaveContext.sceneLayer = SCENE_LAYER_CUTSCENE_FIRST + (gSaveContext.cutsceneIndex & 0xF);
-    } else if (!LINK_IS_ADULT && IS_DAY) {
+    } else if (!COMBO_ERA_IS_ADULT && IS_DAY) {
         gSaveContext.sceneLayer = SCENE_LAYER_CHILD_DAY;
-    } else if (!LINK_IS_ADULT && !IS_DAY) {
+    } else if (!COMBO_ERA_IS_ADULT && !IS_DAY) {
         gSaveContext.sceneLayer = SCENE_LAYER_CHILD_NIGHT;
-    } else if (LINK_IS_ADULT && IS_DAY) {
+    } else if (COMBO_ERA_IS_ADULT && IS_DAY) {
         gSaveContext.sceneLayer = SCENE_LAYER_ADULT_DAY;
     } else {
         gSaveContext.sceneLayer = SCENE_LAYER_ADULT_NIGHT;
@@ -460,7 +469,7 @@ void Play_Init(GameState* thisx) {
     // save the base scene layer (before accounting for the special cases below) to use later for the transition type
     baseSceneLayer = gSaveContext.sceneLayer;
 
-    if ((gEntranceTable[((void)0, gSaveContext.entranceIndex)].scene == SCENE_HYRULE_FIELD) && !LINK_IS_ADULT &&
+    if ((gEntranceTable[((void)0, gSaveContext.entranceIndex)].scene == SCENE_HYRULE_FIELD) && !COMBO_ERA_IS_ADULT &&
         !IS_CUTSCENE_LAYER) {
         if (CHECK_QUEST_ITEM(QUEST_KOKIRI_EMERALD) && CHECK_QUEST_ITEM(QUEST_GORON_RUBY) &&
             CHECK_QUEST_ITEM(QUEST_ZORA_SAPPHIRE)) {

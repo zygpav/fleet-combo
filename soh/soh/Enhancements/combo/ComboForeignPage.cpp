@@ -34,6 +34,9 @@ int Combo_GfsAssigned(void);
 int Combo_GfsGetButton(void);
 void Combo_GfsSetButton(int btn);
 void Combo_GfsEnsureHooks(void);
+int Combo_StoryEraGet(void);
+void Combo_StoryEraSet(int era);
+void Combo_StoryTimeEnsureHooks(void);
 }
 
 namespace {
@@ -268,15 +271,16 @@ extern "C" COMBO_EXPORT void SOH_SetForeignMaskProvider(FnPath maskDL) {
 
 // The Termina mask Link wears in Hyrule (an MM item id, 0xFF for none), kept with the slot by the launcher
 // (container combo.story.hyruleMask).
-// Also carries the Great Fairy's Sword's C button in bits 8-9.
+// Also carries the Great Fairy's Sword's C button in bits 8-9 and the era in bits 10-11.
 extern "C" COMBO_EXPORT int SOH_StoryGetHyruleMask(void) {
-    return (sDrawnMask & 0xFF) | ((Combo_GfsGetButton() & 0x3) << 8);
+    return (sDrawnMask & 0xFF) | ((Combo_GfsGetButton() & 0x3) << 8) | ((Combo_StoryEraGet() & 0x3) << 10);
 }
 
 extern "C" COMBO_EXPORT void SOH_StorySetHyruleMask(int value) {
     const int mmItem = value & 0xFF;
     sDrawnMask = IsMask(mmItem) ? mmItem : kItemNone;
     Combo_GfsSetButton((value >> 8) & 0x3);
+    Combo_StoryEraSet((value >> 10) & 0x3);
 }
 
 // Player_PostLimbDrawGameplay, head limb: a Termina mask Hyrule has no model for, drawn from Majora's Mask's
@@ -284,6 +288,7 @@ extern "C" COMBO_EXPORT void SOH_StorySetHyruleMask(int value) {
 extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
     if (gComboStoryMode) {
         Combo_GfsEnsureHooks(); // the Great Fairy's Sword's hooks, in before the pause menu is first opened
+        Combo_StoryTimeEnsureHooks(); // the Song of Time's age/era prompt
     }
     if (sDrawnMask == kItemNone) {
         return;

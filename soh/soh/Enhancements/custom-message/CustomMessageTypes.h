@@ -249,6 +249,8 @@ typedef enum {
     TEXT_COMBO_SOARING_CONFIRM = 0x9217,
     // ComboShip Story mode: Song of Soaring with no owl statue to fly to
     TEXT_COMBO_STORY_TRAVEL = 0x9218,
+    // ComboShip Story mode: Song of Time (Link's age / the era)
+    TEXT_COMBO_STORY_TIME = 0x9219,
 #endif
 } TextIDs;
 
