@@ -253,6 +253,20 @@ void EnsureHooks() {
 
 } // namespace
 
+// Ocarina song check (code_800EC960.c): leave the Song of Time to the prompt.
+extern "C" int Combo_StoryTimeClaimsSong(void) {
+    PlayState* play = gPlayState;
+    if (!gComboStoryMode || play == nullptr || sState != TT_OFF) {
+        return 0;
+    }
+    MessageContext* msgCtx = &play->msgCtx;
+    if (msgCtx->msgMode != MSGMODE_OCARINA_PLAYING || msgCtx->ocarinaAction != OCARINA_ACTION_FREE_PLAY ||
+        !CHECK_QUEST_ITEM(QUEST_SONG_TIME) || NearSongSpot(play)) {
+        return 0;
+    }
+    return 1;
+}
+
 // Play_Init: which era's scene layers to load.
 extern "C" int Combo_StoryEraIsAdult(void) {
     if (!gComboStoryMode) {

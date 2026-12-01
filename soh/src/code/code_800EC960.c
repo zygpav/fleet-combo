@@ -1842,6 +1842,17 @@ void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
                         }
                     }
 
+#ifdef COMBO_BUILD
+                    {
+                        extern int Combo_StoryTimeClaimsSong(void);
+                        // Story files: away from Hyrule's time blocks and the Door of Time the Song of Time
+                        // opens the age/era prompt (ComboTimeTravel.cpp) instead of the vanilla wipe.
+                        if (j == gOcarinaSongButtons[i].numButtons && i == OCARINA_SONG_TIME &&
+                            Combo_StoryTimeClaimsSong()) {
+                            continue;
+                        }
+                    }
+#endif
                     if (j == gOcarinaSongButtons[i].numButtons) {
                         sPlayedOcarinaSongIndexPlusOne = i + 1;
                         sIsOcarinaInputEnabled = false;
