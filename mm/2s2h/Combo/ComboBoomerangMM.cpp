@@ -94,7 +94,7 @@ void Combo_MMBoomerangDraw(Actor* thisx, PlayState* play) {
     Matrix_MultVec3f(&sTip2, &tip2);
 
     if (func_80126440(play, &boom->collider, &boom->weaponInfo, &tip1, &tip2)) {
-        EffectBlure_AddVertex(Effect_GetByIndex(boom->effectIndex), &tip1, &tip2);
+        EffectBlure_AddVertex((EffectBlure*)Effect_GetByIndex(boom->effectIndex), &tip1, &tip2);
     }
 
     Gfx_SetupDL25_Opa(play->state.gfxCtx);
