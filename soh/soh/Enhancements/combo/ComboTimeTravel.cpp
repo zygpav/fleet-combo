@@ -78,8 +78,9 @@ void ReloadInPlace(PlayState* play) {
 void BuildPrompt() {
     const std::string age = LINK_IS_ADULT ? "Become a child" : "Grow up";
     const std::string era = EraIsAdult() ? "Return to the past" : "Go to the future";
-    sPromptMsg = CustomMessage(std::string("\x08The Song of Time echoes...&") + CustomMessage::THREE_WAY_CHOICE() +
-                                   "%g" + age + "&" + era + "&Stay%w\x09",
+    // Two choices and B to stay (the shape of the Song of Soaring's prompt).
+    sPromptMsg = CustomMessage(std::string("\x08The Song of Time echoes...&&") + CustomMessage::TWO_WAY_CHOICE() +
+                                   "%g" + age + "&" + era + "%w\x09",
                                TEXTBOX_TYPE_BLUE);
 }
 
@@ -141,7 +142,9 @@ void OnFrame() {
                 return;
             }
             sState = TT_OFF;
-            const int choice = msgCtx->choiceIndex;
+            // B answers too (Message_ShouldAdvance takes A or B): B is "stay".
+            const bool stay = CHECK_BTN_ALL(play->state.input[0].press.button, BTN_B);
+            const int choice = stay ? 2 : msgCtx->choiceIndex;
             SPDLOG_INFO("[ComboTime] choice {} (adult {}, era {})", choice, (int)LINK_IS_ADULT, sEra);
             Message_CloseTextbox(play);
             if (choice == 0) {
