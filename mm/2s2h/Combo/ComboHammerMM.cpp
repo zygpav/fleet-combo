@@ -164,11 +164,13 @@ extern "C" int Combo_MMHammerAssigned(void) {
 
 // Interface_DrawItemIconTexture: the icon for a button showing a Hyrule item (an OoT resource path, drawn
 // against oot.o2r), or NULL.
+extern "C" const char* Combo_MMBoomerangButtonIcon(s16 button);
+
 extern "C" const char* Combo_MMForeignButtonIcon(s16 button) {
     if (button == sHammerButton && HammerOnButton()) {
         return "__OTR__textures/icon_item_static/gItemIconHammerTex";
     }
-    return nullptr;
+    return Combo_MMBoomerangButtonIcon(button);
 }
 
 extern "C" int Combo_MMHammerGetButton(void) {

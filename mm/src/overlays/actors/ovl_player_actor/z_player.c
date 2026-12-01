@@ -183,6 +183,9 @@ void Player_Action_61(Player* this, PlayState* play);
 void Player_Action_62(Player* this, PlayState* play);
 void Player_Action_63(Player* this, PlayState* play);
 void Player_Action_64(Player* this, PlayState* play);
+#ifdef COMBO_BUILD
+void Player_Action_ComboBoomerang(Player* this, PlayState* play);
+#endif
 void Player_Action_65(Player* this, PlayState* play);
 void Player_Action_TimeTravelEnd(Player* this, PlayState* play);
 void Player_Action_67(Player* this, PlayState* play);
@@ -4643,6 +4646,23 @@ void Player_UseItem(PlayState* play, Player* this, ItemId item) {
         f32 sp54;
         PlayerExplosive explosiveType;
 
+#ifdef COMBO_BUILD
+        // ComboShip Story mode: Hyrule's boomerang on a C button (the unused Slingshot item underneath; see
+        // 2s2h/Combo/ComboBoomerangMM.cpp). Thrown like a Deku Nut, one at a time.
+        if (item == ITEM_SLINGSHOT) {
+            extern s32 Combo_MMBoomerangCanThrow(PlayState * play, Player * player);
+            if ((this->transformation == PLAYER_FORM_HUMAN) && (this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) &&
+                !(this->stateFlags1 & PLAYER_STATE1_ZORA_BOOMERANG_THROWN) && (this->zoraBoomerangActor == NULL) &&
+                Combo_MMBoomerangCanThrow(play, this)) {
+                Player_SetAction(play, this, Player_Action_ComboBoomerang, 0);
+                Player_Anim_PlayOnce(play, this, &gPlayerAnim_link_normal_light_bom);
+                this->unk_AA5 = PLAYER_UNKAA5_0;
+            } else {
+                Audio_PlaySfx(NA_SE_SY_ERROR);
+            }
+            return;
+        }
+#endif
         if (var_v1 || (CHECK_FLAG_ALL(this->actor.flags, ACTOR_FLAG_TALK) && (itemAction != PLAYER_IA_NONE)) ||
             (itemAction == PLAYER_IA_OCARINA) ||
             ((itemAction > PLAYER_IA_BOTTLE_MIN) && itemAction < PLAYER_IA_MASK_MIN) ||
@@ -17956,6 +17976,24 @@ void Player_Action_64(Player* this, PlayState* play) {
         Player_AnimSfx_PlayVoice(this, NA_SE_VO_LI_SWORD_N);
     }
 }
+
+#ifdef COMBO_BUILD
+// Hyrule's boomerang: the Deku Nut throw (Player_Action_64), letting go of the boomerang instead.
+void Player_Action_ComboBoomerang(Player* this, PlayState* play) {
+    Player_DecelerateToZero(this);
+
+    if (PlayerAnimation_Update(play, &this->skelAnime)) {
+        func_80836A98(this, &gPlayerAnim_link_normal_light_bom_end, play);
+    } else if (PlayerAnimation_OnFrame(&this->skelAnime, 3.0f)) {
+        extern Actor* Combo_MMBoomerangSpawn(PlayState * play, Player * player);
+        if (Combo_MMBoomerangSpawn(play, this) != NULL) {
+            this->unk_D57 = 4;
+            Player_PlaySfx(this, NA_SE_IT_BOOMERANG_THROW);
+        }
+        Player_AnimSfx_PlayVoice(this, NA_SE_VO_LI_SWORD_N);
+    }
+}
+#endif
 
 AnimSfxEntry D_8085D73C[] = {
     ANIMSFX(ANIMSFX_TYPE_FLOOR_JUMP, 87, NA_SE_NONE, CONTINUE),

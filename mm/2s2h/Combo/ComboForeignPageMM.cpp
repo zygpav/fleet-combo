@@ -38,6 +38,11 @@ int Combo_MMHammerAssigned(void);
 int Combo_MMHammerGetButton(void);
 void Combo_MMHammerSetButton(int btn);
 void Combo_MMHammerEnsureHooks(void);
+int Combo_MMBoomerangAssign(PlayState* play, int btn);
+int Combo_MMBoomerangAssigned(void);
+int Combo_MMBoomerangGetButton(void);
+void Combo_MMBoomerangSetButton(int btn);
+void Combo_MMBoomerangEnsureHooks(void);
 }
 
 namespace {
@@ -66,6 +71,7 @@ constexpr int kOoTNayrusLove = 0x13;
 constexpr int kOoTDinsFire = 0x05;
 constexpr int kOoTFaroresWind = 0x0D;
 constexpr int kOoTHammer = 0x11;
+constexpr int kOoTBoomerang = 0x0E;
 constexpr int kOoTShieldDeku = 0x3E;
 constexpr int kOoTShieldHylian = 0x3F;
 constexpr int kOoTShieldMirror = 0x40;
@@ -87,7 +93,7 @@ int sTermShield = 0;
 // shields (Termina's own shield models: the Deku and Hylian Shields carry as the Hero's Shield, the Mirror
 // Shield as Termina's Mirror Shield, light reflection included). Weapons and the rest follow later.
 bool UsableHere(int ootItem) {
-    if (ootItem == kOoTHammer) {
+    if (ootItem == kOoTHammer || ootItem == kOoTBoomerang) {
         return gSaveContext.save.playerForm == PLAYER_FORM_HUMAN; // goes on a C button
     }
     if (ootItem == kOoTNayrusLove || ootItem == kOoTDinsFire || ootItem == kOoTFaroresWind) {
@@ -121,6 +127,9 @@ bool IsWorn(int ootItem) {
     }
     if (ootItem == kOoTHammer) {
         return Combo_MMHammerAssigned() != 0;
+    }
+    if (ootItem == kOoTBoomerang) {
+        return Combo_MMBoomerangAssigned() != 0;
     }
     switch (ootItem) {
         case kOoTShieldDeku:
@@ -279,6 +288,7 @@ void RegisterGearHooks() {
     Combo_MMDinsEnsureHooks();
     Combo_MMFaroreEnsureHooks();
     Combo_MMHammerEnsureHooks();
+    Combo_MMBoomerangEnsureHooks();
     // Each time Link is spawned (new scene, file load) the tunic patch is put back on.
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorInit>(ACTOR_PLAYER,
                                                                                   [](Actor*) { ApplyTunic(true); });
@@ -357,7 +367,7 @@ extern "C" COMBO_EXPORT void MM_SetForeignProvider(FnPage page, FnPath icon, FnP
 // with the slot (container combo.story.termGear) and hands it back when the slot is bound.
 extern "C" COMBO_EXPORT int MM_StoryGetTermGear(void) {
     return (sTermBoots & 0xF) | ((sTermTunic & 0xF) << 4) | ((sTermShield & 0xF) << 8) |
-           ((Combo_MMHammerGetButton() & 0x3) << 12);
+           ((Combo_MMHammerGetButton() & 0x3) << 12) | ((Combo_MMBoomerangGetButton() & 0x3) << 14);
 }
 
 extern "C" COMBO_EXPORT void MM_StorySetTermGear(int gear) {
@@ -368,6 +378,7 @@ extern "C" COMBO_EXPORT void MM_StorySetTermGear(int gear) {
     const int shield = (gear >> 8) & 0xF;
     sTermShield = (shield <= 3) ? shield : 0;
     Combo_MMHammerSetButton((gear >> 12) & 0x3);
+    Combo_MMBoomerangSetButton((gear >> 14) & 0x3);
     // No display-list patching here: the launcher calls this while Hyrule is running, when Termina's
     // resources can't be touched. The tunic is (un)patched when Link next spawns in Termina.
 }
@@ -492,6 +503,8 @@ extern "C" void Combo_MMForeignPageUpdate(PlayState* play) {
             Audio_PlaySfx(NA_SE_SY_DECIDE);
         } else if (cBtn != 0 && item == kOoTHammer && Combo_MMHammerAssign(play, cBtn)) {
             Audio_PlaySfx(NA_SE_SY_DECIDE); // the hammer goes on that C button
+        } else if (cBtn != 0 && item == kOoTBoomerang && Combo_MMBoomerangAssign(play, cBtn)) {
+            Audio_PlaySfx(NA_SE_SY_DECIDE); // the boomerang goes on that C button
         } else {
             Audio_PlaySfx(NA_SE_SY_ERROR);
         }
