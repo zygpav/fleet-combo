@@ -5,7 +5,7 @@
 // Link swings it the hammer's way (heavy overhead blows, a quake on the ground), while everything you see
 // is Termina's sword: the button shows its icon (Interface_DrawItemIconTexture asks
 // Combo_ForeignButtonIcon) and child Link's hand holds Majora's Mask's sword model (from mm.o2r) instead of
-// the hammer, which child Link has no model for anyway.
+// the hammer, which child Link has no model for anyway (Combo_GfsLeftHandDL).
 //
 // Which button it is goes with the slot (bits 8-9 of combo.story.hyruleMask). Putting another item on that
 // button ends it; a leftover button with the hammer item and no hammer in the inventory is cleared when
@@ -20,13 +20,9 @@ extern "C" {
 #include "variables.h"
 extern int gComboStoryMode;
 extern PlayState* gPlayState;
-extern Gfx* sPlayerLeftHandHammerDLs[];
 }
 
 namespace {
-
-constexpr int kChildNear = 1; // sPlayerLeftHandHammerDLs: [adult near, child near, adult far, child far]
-constexpr int kChildFar = 3;
 
 int sGfsButton = 0; // 1..3 = C-left/down/right, 0 = none
 bool sHooked = false;
@@ -34,8 +30,6 @@ bool sHooked = false;
 Gfx sGfsHandNear[4];
 Gfx sGfsHandFar[4];
 bool sBuilt = false;
-Gfx* sOrig[2] = { nullptr, nullptr };
-bool sSwapped = false;
 
 void Build() {
     if (sBuilt) {
@@ -58,28 +52,10 @@ bool OnButton() {
            gSaveContext.equips.buttonItems[sGfsButton] == ITEM_HAMMER;
 }
 
-void SetHandModel(bool gfs) {
-    if (gfs == sSwapped) {
-        return;
-    }
-    if (gfs) {
-        Build();
-        sOrig[0] = sPlayerLeftHandHammerDLs[kChildNear];
-        sOrig[1] = sPlayerLeftHandHammerDLs[kChildFar];
-        sPlayerLeftHandHammerDLs[kChildNear] = sGfsHandNear;
-        sPlayerLeftHandHammerDLs[kChildFar] = sGfsHandFar;
-    } else {
-        sPlayerLeftHandHammerDLs[kChildNear] = sOrig[0];
-        sPlayerLeftHandHammerDLs[kChildFar] = sOrig[1];
-    }
-    sSwapped = gfs;
-}
-
 void PlayerUpdate() {
     if (sGfsButton != 0 && !LINK_IS_ADULT && gSaveContext.equips.buttonItems[sGfsButton] != ITEM_HAMMER) {
         sGfsButton = 0; // something else went on that button
     }
-    SetHandModel(OnButton());
 }
 
 void ClearLeftovers() {
@@ -105,6 +81,17 @@ void EnsureHooks() {
 }
 
 } // namespace
+
+// Player_OverrideLimbDrawGameplayDefault, left hand while the hammer is held: the sword in child Link's
+// fist, or NULL to keep Hyrule's own hand. (Hyrule loads its hand display lists by name, so the hammer's
+// table can't simply point at these.)
+extern "C" Gfx* Combo_GfsLeftHandDL(s32 lodOffset) {
+    if (!OnButton()) {
+        return nullptr;
+    }
+    Build();
+    return (lodOffset == 0) ? sGfsHandNear : sGfsHandFar;
+}
 
 // The Termina page: C-left/down/right on the Great Fairy's Sword. Child Link only.
 extern "C" int Combo_GfsAssign(PlayState* play, int btn) {

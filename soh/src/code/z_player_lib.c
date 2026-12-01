@@ -1394,6 +1394,17 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
             }
 
             *dList = ResourceMgr_LoadGfxByName(dLists[sDListsLodOffset]);
+#ifdef COMBO_BUILD
+            if (sLeftHandType == PLAYER_MODELTYPE_LH_HAMMER) {
+                // ComboShip Story mode: Termina's Great Fairy's Sword held as the hammer
+                // (Enhancements/combo/ComboGreatFairySword.cpp).
+                extern Gfx* Combo_GfsLeftHandDL(s32 lodOffset);
+                Gfx* comboDL = Combo_GfsLeftHandDL(sDListsLodOffset);
+                if (comboDL != NULL) {
+                    *dList = comboDL;
+                }
+            }
+#endif
         } else if (limbIndex == PLAYER_LIMB_R_HAND) {
             Gfx** dLists = this->rightHandDLists;
 
