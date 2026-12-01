@@ -54,18 +54,6 @@ void KeepEraAcrossAgeChange(bool adultAfter) {
     sEra = (eraAdult == adultAfter) ? ERA_FOLLOW_AGE : (eraAdult ? ERA_ADULT : ERA_CHILD);
 }
 
-void HoldLink(PlayState* play, bool hold) {
-    Player* player = GET_PLAYER(play);
-    if (player == nullptr) {
-        return;
-    }
-    if (hold) {
-        player->stateFlags1 |= PLAYER_STATE1_IN_CUTSCENE;
-    } else {
-        player->stateFlags1 &= ~PLAYER_STATE1_IN_CUTSCENE;
-    }
-}
-
 // Reload the scene with Link where he stands (SwitchAge's respawn, without the age switch).
 void ReloadInPlace(PlayState* play) {
     Player* player = GET_PLAYER(play);
@@ -89,7 +77,7 @@ void ReloadInPlace(PlayState* play) {
 void BuildPrompt() {
     const std::string age = LINK_IS_ADULT ? "Become a child" : "Grow up";
     const std::string era = EraIsAdult() ? "Return to the past" : "Go to the future";
-    sPromptMsg = CustomMessage(std::string("\x08The %bSong of Time%w echoes...&") + CustomMessage::THREE_WAY_CHOICE() +
+    sPromptMsg = CustomMessage(std::string("\x08The Song of Time echoes...&") + CustomMessage::THREE_WAY_CHOICE() +
                                    "%g" + age + "&" + era + "&Stay%w\x09",
                                TEXTBOX_TYPE_BLUE);
 }
@@ -136,7 +124,6 @@ void OnFrame() {
                     return; // still putting the ocarina away
                 }
             }
-            HoldLink(play, true);
             BuildPrompt();
             Message_StartTextbox(play, TEXT_COMBO_STORY_TIME, NULL);
             sState = TT_PROMPT;
@@ -145,7 +132,6 @@ void OnFrame() {
             if (msgCtx->msgMode != MSGMODE_NONE) {
                 return;
             }
-            HoldLink(play, false);
             sState = TT_OFF;
             const int choice = msgCtx->choiceIndex;
             if (choice == 0) {
