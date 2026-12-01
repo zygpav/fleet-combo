@@ -112,6 +112,9 @@ void OnSongAction() {
     if (play->msgCtx.lastPlayedSong != OCARINA_SONG_TIME || NearSongSpot(play)) {
         return;
     }
+    // Ours: Link puts the ocarina away (as the Song of Soaring does) rather than waiting, ocarina in hand,
+    // for something nearby to answer the song.
+    play->msgCtx.ocarinaMode = OCARINA_MODE_04;
     sState = TT_WAIT_CLOSE;
 }
 
@@ -125,6 +128,13 @@ void OnFrame() {
         case TT_WAIT_CLOSE:
             if (msgCtx->msgMode != MSGMODE_NONE) {
                 return; // the ocarina's own textbox is still closing
+            }
+            {
+                Player* player = GET_PLAYER(play);
+                if (player == nullptr || (player->stateFlags2 & PLAYER_STATE2_OCARINA_PLAYING) ||
+                    player->csAction != PLAYER_CSACTION_NONE) {
+                    return; // still putting the ocarina away
+                }
             }
             HoldLink(play, true);
             BuildPrompt();
