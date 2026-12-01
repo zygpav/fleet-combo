@@ -2905,6 +2905,22 @@ extern "C" COMBO_EXPORT void SOH_SetOnExitSaveCallback(void (*cb)(int fileNum)) 
     }
 }
 
+// ComboShip: fires after OOT writes a save (the pause-menu save, owl saves...). Story files keep
+// state the launcher stores in the slot's container (the worn mask, the era) in step with it.
+extern "C" void (*gComboSaveWrittenCallback)(int fileNum) = nullptr;
+extern "C" COMBO_EXPORT void SOH_SetOnSaveWrittenCallback(void (*cb)(int fileNum)) {
+    gComboSaveWrittenCallback = cb;
+    static bool sHooked = false;
+    if (!sHooked && GameInteractor::Instance) {
+        sHooked = true;
+        GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSaveFile>([](int32_t fileNum, int32_t) {
+            if (gComboSaveWrittenCallback) {
+                gComboSaveWrittenCallback((int)fileNum);
+            }
+        });
+    }
+}
+
 // ComboShip: launcher registers its release-eviction poll; OOT drains it each frame (main thread).
 extern "C" int (*gComboOutdatedSaveNotice)() = nullptr;
 extern "C" COMBO_EXPORT void SOH_SetOutdatedSaveNotice(int (*fn)()) {

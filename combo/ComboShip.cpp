@@ -259,6 +259,7 @@ static FnInt MM_ArchiveCount = nullptr;
 static FnSetSaveCallback SOH_SetOnNewSaveCallback = nullptr;
 static FnSetSaveCallback SOH_SetOnLoadSaveCallback = nullptr;
 static FnSetSaveCallback SOH_SetOnExitSaveCallback = nullptr;
+static FnSetSaveCallback SOH_SetOnSaveWrittenCallback = nullptr;
 typedef void (*FnGetPlayerName)(unsigned char*);
 static FnGetPlayerName SOH_GetCurrentPlayerName = nullptr;
 // Nonzero = the slot's MM half is missing/broken; nothing was loaded (see SaveManager_LoadSaveFile).
@@ -3362,6 +3363,7 @@ int main(int argc, char** argv) {
     SOH_SetOnNewSaveCallback = (FnSetSaveCallback)GetSym(sohModule, "SOH_SetOnNewSaveCallback");
     SOH_SetOnLoadSaveCallback = (FnSetSaveCallback)GetSym(sohModule, "SOH_SetOnLoadSaveCallback");
     SOH_SetOnExitSaveCallback = (FnSetSaveCallback)GetSym(sohModule, "SOH_SetOnExitSaveCallback");
+    SOH_SetOnSaveWrittenCallback = (FnSetSaveCallback)GetSym(sohModule, "SOH_SetOnSaveWrittenCallback");
     SOH_GetCurrentPlayerName = (FnGetPlayerName)GetSym(sohModule, "SOH_GetCurrentPlayerName");
     MM_LoadSaveForCombo = (FnMMLoadSave)GetSym(mmModule, "MM_LoadSaveForCombo");
     MM_InvalidateOwlBlobSlot = (FnMMInvalidateOwlBlob)GetSym(mmModule, "MM_InvalidateOwlBlobSlot");
@@ -3873,6 +3875,14 @@ int main(int argc, char** argv) {
     // Blank the Hint Tracker when OOT leaves a save (quit or reset to title).
     if (SOH_SetOnExitSaveCallback && ComboUI_SetHintTrackerData) {
         SOH_SetOnExitSaveCallback([](int) { ComboUI_SetHintTrackerData(-1, "", ""); });
+    }
+
+    // Story files: the worn mask and the era (combo.story.hyruleMask) follow each OoT save.
+    if (SOH_SetOnSaveWrittenCallback) {
+        SOH_SetOnSaveWrittenCallback([](int fileNum) {
+            if (fileNum == g_StorySlot)
+                Story_SaveHyruleMask(fileNum);
+        });
     }
 
     if (SOH_SetOnSceneSwitchCallback) {
