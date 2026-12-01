@@ -93,6 +93,7 @@ void BuildPrompt() {
     sPromptMsg = CustomMessage(std::string("\x08The Song of Time echoes...&&") + CustomMessage::TWO_WAY_CHOICE() +
                                    "%g" + age + "&" + era + "%w\x09",
                                TEXTBOX_TYPE_BLUE);
+    sPromptMsg.Format(); // '&' -> newline, colors, and the MESSAGE_END terminator the decoder stops at
 }
 
 bool NearSongSpot(PlayState* play) {
