@@ -29,6 +29,10 @@ void Combo_MMNayruEnsureHooks(void);
 int Combo_MMDinsReady(void);
 int Combo_MMDinsReadied(void);
 void Combo_MMDinsEnsureHooks(void);
+int Combo_MMFaroreReady(void);
+int Combo_MMFaroreMarked(void);
+void Combo_MMFaroreEnsureHooks(void);
+void Combo_MMFaroreReset(void);
 }
 
 namespace {
@@ -55,6 +59,7 @@ s16 sSavedY = 0;
 // OoT item ids (soh/include/z64item.h).
 constexpr int kOoTNayrusLove = 0x13;
 constexpr int kOoTDinsFire = 0x05;
+constexpr int kOoTFaroresWind = 0x0D;
 constexpr int kOoTShieldDeku = 0x3E;
 constexpr int kOoTShieldHylian = 0x3F;
 constexpr int kOoTShieldMirror = 0x40;
@@ -76,7 +81,7 @@ int sTermShield = 0;
 // shields (Termina's own shield models: the Deku and Hylian Shields carry as the Hero's Shield, the Mirror
 // Shield as Termina's Mirror Shield, light reflection included). Weapons and the rest follow later.
 bool UsableHere(int ootItem) {
-    if (ootItem == kOoTNayrusLove || ootItem == kOoTDinsFire) {
+    if (ootItem == kOoTNayrusLove || ootItem == kOoTDinsFire || ootItem == kOoTFaroresWind) {
         return Combo_MMNayruUsable() != 0; // needs Termina's magic meter
     }
     switch (ootItem) {
@@ -101,6 +106,9 @@ bool IsWorn(int ootItem) {
     }
     if (ootItem == kOoTDinsFire) {
         return Combo_MMDinsReadied() != 0;
+    }
+    if (ootItem == kOoTFaroresWind) {
+        return Combo_MMFaroreMarked() != 0;
     }
     switch (ootItem) {
         case kOoTShieldDeku:
@@ -257,6 +265,7 @@ void RegisterGearHooks() {
     sDone = true;
     Combo_MMNayruEnsureHooks();
     Combo_MMDinsEnsureHooks();
+    Combo_MMFaroreEnsureHooks();
     // Each time Link is spawned (new scene, file load) the tunic patch is put back on.
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorInit>(ACTOR_PLAYER,
                                                                                   [](Actor*) { ApplyTunic(true); });
@@ -278,6 +287,9 @@ bool WearGear(int ootItem) {
     }
     if (ootItem == kOoTDinsFire) {
         return Combo_MMDinsReady() != 0; // cast when the menu closes
+    }
+    if (ootItem == kOoTFaroresWind) {
+        return Combo_MMFaroreReady() != 0; // sets, or returns to, the warp point when the menu closes
     }
     switch (ootItem) {
         case kOoTTunicKokiri:
@@ -322,6 +334,9 @@ extern "C" COMBO_EXPORT void MM_SetForeignProvider(FnPage page, FnPath icon, FnP
     sPage = page;
     sIconPath = icon;
     sNamePath = name;
+    if (page == nullptr) {
+        Combo_MMFaroreReset(); // the story file closed: no warp point carried to another file
+    }
     RegisterGearHooks();
 }
 
