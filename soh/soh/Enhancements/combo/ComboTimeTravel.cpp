@@ -18,7 +18,7 @@
 #include "soh/Enhancements/custom-message/CustomMessageTypes.h"
 #include "soh/Enhancements/SwitchAge.h"
 #include <string>
-#include <spdlog/spdlog.h>
+#include <cstdio>
 
 extern "C" {
 #include "z64.h"
@@ -34,7 +34,18 @@ namespace {
 enum Era { ERA_FOLLOW_AGE = 0, ERA_CHILD = 1, ERA_ADULT = 2 };
 enum State { TT_OFF, TT_WAIT_CLOSE, TT_PROMPT };
 
+// A small trace for the Song of Time prompt (logs/combo_time.log), to see the steps after a crash.
+void Trace(const char* fmt, int a = 0, int b = 0, int c = 0) {
+    FILE* f = fopen("logs/combo_time.log", "a");
+    if (f != nullptr) {
+        fprintf(f, fmt, a, b, c);
+        fputc('\n', f);
+        fclose(f);
+    }
+}
+
 int sEra = ERA_FOLLOW_AGE;
+int sWaitFrames = 0;
 int sState = TT_OFF;
 bool sHooked = false;
 CustomMessage sPromptMsg;
@@ -105,6 +116,8 @@ void OnSongAction() {
     // Ours: Link puts the ocarina away (as the Song of Soaring does) rather than waiting, ocarina in hand,
     // for something nearby to answer the song.
     play->msgCtx.ocarinaMode = OCARINA_MODE_04;
+    sWaitFrames = 0;
+    Trace("song of time (adult %d, era %d)", (int)LINK_IS_ADULT, sEra);
     sState = TT_WAIT_CLOSE;
 }
 
@@ -126,15 +139,23 @@ void OnFrame() {
                     return; // still putting the ocarina away
                 }
             }
+            // The song's own effect (the time wipe) runs its course first.
+            if (Actor_Find(&play->actorCtx, ACTOR_OCEFF_WIPE, ACTORCAT_ITEMACTION) != nullptr) {
+                return;
+            }
+            if (++sWaitFrames < 10) {
+                return;
+            }
+            sWaitFrames = 0;
             BuildPrompt();
-            SPDLOG_INFO("[ComboTime] prompt");
+            Trace("prompt");
             Message_StartTextbox(play, TEXT_COMBO_STORY_TIME, NULL);
             sState = TT_PROMPT;
             return;
         case TT_PROMPT: {
             if (msgCtx->msgMode == MSGMODE_NONE) {
                 sState = TT_OFF; // closed some other way (B, a cutscene): nothing chosen
-                SPDLOG_INFO("[ComboTime] prompt closed without a choice");
+                Trace("prompt closed without a choice");
                 return;
             }
             // As the Better Save Menu reads its choices: only an answered choice counts.
@@ -145,7 +166,7 @@ void OnFrame() {
             // B answers too (Message_ShouldAdvance takes A or B): B is "stay".
             const bool stay = CHECK_BTN_ALL(play->state.input[0].press.button, BTN_B);
             const int choice = stay ? 2 : msgCtx->choiceIndex;
-            SPDLOG_INFO("[ComboTime] choice {} (adult {}, era {})", choice, (int)LINK_IS_ADULT, sEra);
+            Trace("choice %d (adult %d, era %d)", choice, (int)LINK_IS_ADULT, sEra);
             Message_CloseTextbox(play);
             if (choice == 0) {
                 KeepEraAcrossAgeChange(!LINK_IS_ADULT);
