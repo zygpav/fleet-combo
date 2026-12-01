@@ -462,7 +462,7 @@ void Scene_CommandMiscSettings(PlayState* play, SceneCmd* cmd) {
     gSaveContext.worldMapArea = cmd->miscSettings.area;
 
     if ((play->sceneNum == SCENE_BAZAAR) || (play->sceneNum == SCENE_SHOOTING_GALLERY)) {
-        if (LINK_AGE_IN_YEARS == YEARS_ADULT) {
+        if (LINK_ERA_IS_ADULT) {
             gSaveContext.worldMapArea = 1;
         }
     }

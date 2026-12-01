@@ -91,13 +91,13 @@ void Scene_SetTransitionForNextEntrance(PlayState* play) {
     s16 entranceIndex;
 
     if (!IS_DAY) {
-        if (!LINK_IS_ADULT) {
+        if (!LINK_ERA_IS_ADULT) {
             entranceIndex = play->nextEntranceIndex + 1;
         } else {
             entranceIndex = play->nextEntranceIndex + 3;
         }
     } else {
-        if (!LINK_IS_ADULT) {
+        if (!LINK_ERA_IS_ADULT) {
             entranceIndex = play->nextEntranceIndex;
         } else {
             entranceIndex = play->nextEntranceIndex + 2;
@@ -927,7 +927,7 @@ void func_8009D438(PlayState* play) {
 
     OPEN_DISPS(play->state.gfxCtx);
 
-    if (LINK_IS_ADULT) {
+    if (LINK_ERA_IS_ADULT) {
         var = 1;
     } else {
         var = gSaveContext.nightFlag;
@@ -1148,7 +1148,7 @@ void func_8009E0B8(PlayState* play) {
         spA3 = 255 - (u8)play->roomCtx.unk_74[0];
     } else if (gSaveContext.sceneLayer == 6) {
         spA0 = play->roomCtx.unk_74[0] + 500;
-    } else if (((gSaveContext.sceneLayer < 4) || LINK_IS_ADULT) &&
+    } else if (((gSaveContext.sceneLayer < 4) || LINK_ERA_IS_ADULT) &&
                (Flags_GetEventChkInf(EVENTCHKINF_OBTAINED_KOKIRI_EMERALD_DEKU_TREE_DEAD))) {
         spA0 = 2150;
     }
@@ -1179,7 +1179,7 @@ void func_8009E54C(PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
 
     if ((gSaveContext.sceneLayer > 3) ||
-        (LINK_IS_ADULT && !Flags_GetEventChkInf(EVENTCHKINF_RAISED_LAKE_HYLIA_WATER))) {
+        (LINK_ERA_IS_ADULT && !Flags_GetEventChkInf(EVENTCHKINF_RAISED_LAKE_HYLIA_WATER))) {
         play->roomCtx.unk_74[0] = 87;
     }
 
@@ -1211,7 +1211,7 @@ void func_8009E730(PlayState* play) {
 
     gameplayFrames = play->gameplayFrames;
     var = 127 - (gameplayFrames * 1) % 128;
-    if (LINK_IS_ADULT) {
+    if (LINK_ERA_IS_ADULT) {
         var = 0;
     }
     gSPSegment(POLY_OPA_DISP++, 0x0C,

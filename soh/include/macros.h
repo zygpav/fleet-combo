@@ -56,6 +56,18 @@
 #define LINK_IS_ADULT (gSaveContext.linkAge == LINK_AGE_ADULT)
 #define LINK_IS_CHILD (gSaveContext.linkAge == LINK_AGE_CHILD)
 
+// ComboShip story files: Hyrule's era (the world's state) can differ from Link's age (ComboTimeTravel.cpp).
+#ifdef COMBO_BUILD
+#ifdef __cplusplus
+extern "C"
+#endif
+    int
+    Combo_StoryEraIsAdult(void);
+#define LINK_ERA_IS_ADULT (Combo_StoryEraIsAdult() != 0)
+#else
+#define LINK_ERA_IS_ADULT LINK_IS_ADULT
+#endif
+
 #define YEARS_CHILD 5
 #define YEARS_ADULT 17
 #define LINK_AGE_IN_YEARS (!LINK_IS_ADULT ? YEARS_CHILD : YEARS_ADULT)
