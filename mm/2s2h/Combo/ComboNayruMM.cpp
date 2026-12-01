@@ -48,6 +48,10 @@ void End(Player* player) {
     if (sActive && player != nullptr) {
         player->invincibilityTimer = 0;
     }
+    // The meter flashes while the spell lasts (as in Hyrule); stop it so magic can be used again.
+    if (sActive && gPlayState != nullptr && gSaveContext.magicState == MAGIC_STATE_METER_FLASH_1) {
+        Magic_Reset(gPlayState);
+    }
     sActive = false;
     sTimer = 0;
     sPosValid = false;

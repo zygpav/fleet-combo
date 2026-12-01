@@ -36,6 +36,7 @@ struct WarpPoint {
 bool sPending = false;
 WarpPoint sPoint;
 bool sHooked = false;
+bool sResetMeter = false; // the cast is instant: stop the meter flashing once the magic is taken
 
 bool Allowed(PlayState* play) {
     return play->interfaceCtx.restrictions.songOfSoaring == 0;
@@ -62,6 +63,10 @@ void PlayerUpdate(Actor* actor) {
         sPoint.set = false;
         return;
     }
+    if (sResetMeter && gSaveContext.magicState == MAGIC_STATE_METER_FLASH_1) {
+        sResetMeter = false;
+        Magic_Reset(play);
+    }
     // A new cycle starts over on day 1 (or 0, before the first dawn): the point goes with it.
     if (sPoint.set && (s32)gSaveContext.save.day < sPoint.day) {
         sPoint.set = false;
@@ -75,6 +80,7 @@ void PlayerUpdate(Actor* actor) {
         Audio_PlaySfx(NA_SE_SY_ERROR);
         return;
     }
+    sResetMeter = true;
     if (!sPoint.set) {
         sPoint.set = true;
         sPoint.entrance = gSaveContext.save.entrance;

@@ -82,6 +82,10 @@ bool CanCast(PlayState* play, Player* player) {
 }
 
 void Stop() {
+    // The meter flashes while the spell lasts (as in Hyrule); stop it so magic can be used again.
+    if (sAction != DINS_OFF && gPlayState != nullptr && gSaveContext.magicState == MAGIC_STATE_METER_FLASH_1) {
+        Magic_Reset(gPlayState);
+    }
     sAction = DINS_OFF;
     sTint = TINT_NONE;
 }
