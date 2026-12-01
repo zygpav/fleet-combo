@@ -35,10 +35,10 @@ enum Era { ERA_FOLLOW_AGE = 0, ERA_CHILD = 1, ERA_ADULT = 2 };
 enum State { TT_OFF, TT_WAIT_CLOSE, TT_PROMPT };
 
 // A small trace for the Song of Time prompt (logs/combo_time.log), to see the steps after a crash.
-void Trace(const char* fmt, int a = 0, int b = 0, int c = 0) {
+void Trace(const char* fmt, int a = 0, int b = 0, int c = 0, int d = 0) {
     FILE* f = fopen("logs/combo_time.log", "a");
     if (f != nullptr) {
-        fprintf(f, fmt, a, b, c);
+        fprintf(f, fmt, a, b, c, d);
         fputc('\n', f);
         fclose(f);
     }
