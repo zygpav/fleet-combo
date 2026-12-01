@@ -6237,6 +6237,10 @@ void Interface_Dpad_DrawAmmoCount(PlayState* play, s16 button, s16 alpha) {
 }
 // #endregion
 
+#ifdef COMBO_BUILD
+const char* Combo_MMForeignButtonIcon(s16 button);
+#endif
+
 void Interface_DrawItemIconTexture(PlayState* play, TexturePtr texture, s16 button) {
     static s16 sItemIconTextureDimensions[] = {
         30, // EQUIP_SLOT_B
@@ -6247,9 +6251,22 @@ void Interface_DrawItemIconTexture(PlayState* play, TexturePtr texture, s16 butt
 
     OPEN_DISPS(play->state.gfxCtx);
 
+#ifdef COMBO_BUILD
+    // ComboShip Story mode: a Hyrule item on this button shows Hyrule's icon (2s2h/Combo/ComboHammerMM.cpp).
+    const char* comboForeignIcon = Combo_MMForeignButtonIcon(button);
+    if (comboForeignIcon != NULL) {
+        gSPComboRMPush(OVERLAY_DISP++, "oot");
+        texture = (TexturePtr)comboForeignIcon;
+    }
+#endif
     gDPLoadTextureBlock(OVERLAY_DISP++, texture, G_IM_FMT_RGBA, G_IM_SIZ_32b, ICON_ITEM_TEX_WIDTH, ICON_ITEM_TEX_HEIGHT,
                         0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
                         G_TX_NOLOD);
+#ifdef COMBO_BUILD
+    if (comboForeignIcon != NULL) {
+        gSPComboRMPop(OVERLAY_DISP++);
+    }
+#endif
 
     // #region 2S2H [Cosmetic] Hud Editor
     HudEditor_SetActiveElement(button);
