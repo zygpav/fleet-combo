@@ -18,6 +18,7 @@
 #include "soh/Enhancements/custom-message/CustomMessageTypes.h"
 #include "soh/Enhancements/SwitchAge.h"
 #include <string>
+#include <spdlog/spdlog.h>
 
 extern "C" {
 #include "z64.h"
@@ -125,15 +126,24 @@ void OnFrame() {
                 }
             }
             BuildPrompt();
+            SPDLOG_INFO("[ComboTime] prompt");
             Message_StartTextbox(play, TEXT_COMBO_STORY_TIME, NULL);
             sState = TT_PROMPT;
             return;
         case TT_PROMPT: {
-            if (msgCtx->msgMode != MSGMODE_NONE) {
+            if (msgCtx->msgMode == MSGMODE_NONE) {
+                sState = TT_OFF; // closed some other way (B, a cutscene): nothing chosen
+                SPDLOG_INFO("[ComboTime] prompt closed without a choice");
+                return;
+            }
+            // As the Better Save Menu reads its choices: only an answered choice counts.
+            if (Message_GetState(msgCtx) != TEXT_STATE_CHOICE || !Message_ShouldAdvance(play)) {
                 return;
             }
             sState = TT_OFF;
             const int choice = msgCtx->choiceIndex;
+            SPDLOG_INFO("[ComboTime] choice {} (adult {}, era {})", choice, (int)LINK_IS_ADULT, sEra);
+            Message_CloseTextbox(play);
             if (choice == 0) {
                 KeepEraAcrossAgeChange(!LINK_IS_ADULT);
                 SwitchAge(); // reloads the scene with Link where he stands, the other age
