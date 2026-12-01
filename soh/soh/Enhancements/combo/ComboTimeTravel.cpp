@@ -249,7 +249,11 @@ void EnsureHooks() {
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnOcarinaNote>(
         [](uint8_t pitch, float modulator, int8_t instrument) { OnNote(pitch, modulator, instrument); });
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnGameFrameUpdate>([]() { OnFrame(); });
-    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t) {
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t scene) {
+        if (gSaveContext.fileNum >= 0) {
+            Trace("scene %d layer %d (adult %d, era %d)", (int)scene, (int)gSaveContext.sceneLayer,
+                  (int)LINK_IS_ADULT, sEra);
+        }
         sState = TT_OFF;
         ResetRing();
         sMatched = false;
