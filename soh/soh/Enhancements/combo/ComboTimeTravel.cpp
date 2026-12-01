@@ -48,6 +48,7 @@ int sEra = ERA_FOLLOW_AGE;
 int sWaitFrames = 0;
 int sState = TT_OFF;
 bool sHooked = false;
+bool sPromptCancelled = false;
 CustomMessage sPromptMsg;
 
 bool EraIsAdult() {
@@ -201,24 +202,22 @@ void OnFrame() {
             BuildPrompt();
             Trace("prompt");
             Message_StartTextbox(play, TEXT_COMBO_STORY_TIME, NULL);
+            sPromptCancelled = false;
             sState = TT_PROMPT;
             return;
         case TT_PROMPT: {
-            if (msgCtx->msgMode == MSGMODE_NONE) {
-                sState = TT_OFF; // closed some other way (B, a cutscene): nothing chosen
-                Trace("prompt closed without a choice");
-                return;
-            }
-            // As the Better Save Menu reads its choices: only an answered choice counts.
-            if (Message_GetState(msgCtx) != TEXT_STATE_CHOICE || !Message_ShouldAdvance(play)) {
+            // Read the answer once the box has closed (the Song of Soaring prompt's way): the choice box
+            // closes over several frames, so the answering frame itself is easy to miss.
+            if (msgCtx->msgMode != MSGMODE_NONE) {
+                if (CHECK_BTN_ALL(play->state.input[0].press.button, BTN_B)) {
+                    sPromptCancelled = true; // B closes the box with the cursor where it was: "stay"
+                }
                 return;
             }
             sState = TT_OFF;
-            // B answers too (Message_ShouldAdvance takes A or B): B is "stay".
-            const bool stay = CHECK_BTN_ALL(play->state.input[0].press.button, BTN_B);
-            const int choice = stay ? 2 : msgCtx->choiceIndex;
+            const int choice = sPromptCancelled ? 2 : msgCtx->choiceIndex;
+            sPromptCancelled = false;
             Trace("choice %d (adult %d, era %d)", choice, (int)LINK_IS_ADULT, sEra);
-            Message_CloseTextbox(play);
             if (choice == 0) {
                 KeepEraAcrossAgeChange(!LINK_IS_ADULT);
                 SwitchAge(); // reloads the scene with Link where he stands, the other age
