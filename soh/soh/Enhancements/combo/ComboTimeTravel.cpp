@@ -85,6 +85,16 @@ void ReloadInPlace(PlayState* play) {
     play->transitionTrigger = TRANS_TRIGGER_START;
     play->transitionType = TRANS_TYPE_FADE_WHITE;
     gSaveContext.nextTransitionType = TRANS_TYPE_FADE_WHITE;
+    // respawnFlag 1 is the void-out respawn: skip its damage once, as SwitchAge does.
+    static HOOK_ID hookId = 0;
+    if (hookId != 0) {
+        GameInteractor::Instance->UnregisterGameHookForID<GameInteractor::OnVanillaBehavior>(hookId);
+    }
+    hookId = REGISTER_VB_SHOULD(VB_INFLICT_VOID_DAMAGE, {
+        *should = false;
+        GameInteractor::Instance->UnregisterGameHookForID<GameInteractor::OnVanillaBehavior>(hookId);
+        hookId = 0;
+    });
 }
 
 void BuildPrompt() {
