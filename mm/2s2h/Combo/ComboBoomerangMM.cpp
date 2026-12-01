@@ -130,9 +130,9 @@ extern "C" Actor* Combo_MMBoomerangSpawn(PlayState* play, Player* player) {
     }
     boom->unk_1CC = boom->unk_1CF + 0x24; // how long it flies out
     boom->actor.draw = Combo_MMBoomerangDraw;
+    // Not flagged as a Zora throw (PLAYER_STATE1_ZORA_BOOMERANG_THROWN): that puts the camera on the boomerang,
+    // which Hyrule's doesn't do. zoraBoomerangActor alone keeps it to one at a time (ovl_En_Boom clears it).
     player->zoraBoomerangActor = &boom->actor;
-    player->stateFlags1 |= PLAYER_STATE1_ZORA_BOOMERANG_THROWN;
-    player->stateFlags3 &= ~PLAYER_STATE3_ZORA_BOOMERANG_CAUGHT;
     return &boom->actor;
 }
 
