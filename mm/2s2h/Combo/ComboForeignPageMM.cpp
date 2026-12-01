@@ -22,6 +22,10 @@ extern "C" {
 extern int gComboStoryMode;
 void ResourceMgr_PatchGfxByName(const char* path, const char* patchName, int index, Gfx instruction);
 void ResourceMgr_UnpatchGfxByName(const char* path, const char* patchName);
+int Combo_MMNayruReady(void);
+int Combo_MMNayruUsable(void);
+int Combo_MMNayruReadied(void);
+void Combo_MMNayruEnsureHooks(void);
 }
 
 namespace {
@@ -46,6 +50,7 @@ s16 sSavedY = 0;
 
 // --- Hyrule gear worn in Termina ---------------------------------------------------------------------------
 // OoT item ids (soh/include/z64item.h).
+constexpr int kOoTNayrusLove = 0x13;
 constexpr int kOoTShieldDeku = 0x3E;
 constexpr int kOoTShieldHylian = 0x3F;
 constexpr int kOoTShieldMirror = 0x40;
@@ -67,6 +72,9 @@ int sTermShield = 0;
 // shields (Termina's own shield models: the Deku and Hylian Shields carry as the Hero's Shield, the Mirror
 // Shield as Termina's Mirror Shield, light reflection included). Weapons and the rest follow later.
 bool UsableHere(int ootItem) {
+    if (ootItem == kOoTNayrusLove) {
+        return Combo_MMNayruUsable() != 0; // needs Termina's magic meter
+    }
     switch (ootItem) {
         case kOoTShieldDeku:
         case kOoTShieldHylian:
@@ -84,6 +92,9 @@ bool UsableHere(int ootItem) {
 }
 
 bool IsWorn(int ootItem) {
+    if (ootItem == kOoTNayrusLove) {
+        return Combo_MMNayruReadied() != 0;
+    }
     switch (ootItem) {
         case kOoTShieldDeku:
         case kOoTShieldHylian:
@@ -237,6 +248,7 @@ void RegisterGearHooks() {
         return;
     }
     sDone = true;
+    Combo_MMNayruEnsureHooks();
     // Each time Link is spawned (new scene, file load) the tunic patch is put back on.
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorInit>(ACTOR_PLAYER,
                                                                                   [](Actor*) { ApplyTunic(true); });
@@ -253,6 +265,9 @@ void RegisterGearHooks() {
 
 // A on a piece of Hyrule gear puts it on (or back to the Kokiri tunic / normal boots).
 bool WearGear(int ootItem) {
+    if (ootItem == kOoTNayrusLove) {
+        return Combo_MMNayruReady() != 0; // cast when the menu closes
+    }
     switch (ootItem) {
         case kOoTTunicKokiri:
         case kOoTTunicGoron:
