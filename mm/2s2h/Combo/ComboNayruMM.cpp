@@ -1,6 +1,6 @@
 // ComboShip Story mode: Hyrule's Nayru's Love in Termina.
 //
-// A on Nayru's Love on the Hyrule page readies it; when the pause menu closes it is cast (12 magic, as in
+// A on Nayru's Love on the Hyrule page readies it; when the pause menu closes it is cast (24 magic, as in
 // Hyrule) and Link is wrapped in Ocarina of Time's blue crystal (its own display lists, from oot.o2r) and
 // takes no damage for 1200 frames, flickering out at the end exactly like Hyrule's. Majora's Mask has the
 // same invincibility mechanism Hyrule's spell uses (a negative Player::invincibilityTimer).
@@ -24,7 +24,7 @@ static void NayruDraw();
 
 namespace {
 
-constexpr s16 kNayruCost = 12;
+constexpr s16 kNayruCost = 24; // OoT sMagicSpellCosts
 constexpr s32 kNayruDuration = 1200; // OoT's nayrusLoveTimer limit
 
 bool sPending = false;
