@@ -105,17 +105,70 @@ bool NearSongSpot(PlayState* play) {
            Actor_FindNearby(play, player, ACTOR_EN_GS, ACTORCAT_NPC, 300.0f);
 }
 
-void OnSongAction() {
-    PlayState* play = gPlayState;
-    if (!gComboStoryMode || play == nullptr || sState != TT_OFF) {
+// The Song of Time is caught from its notes, before Hyrule's own song handling runs (no "You played..."
+// box, no time wipe): the Song of Soaring's prompt opens from exactly this state, and it is a state Hyrule's
+// message code is happy to open a new textbox from.
+constexpr int kRing = 8;
+const u8 kTimePitches[6] = { OCARINA_PITCH_A4, OCARINA_PITCH_D4, OCARINA_PITCH_F4,
+                             OCARINA_PITCH_A4, OCARINA_PITCH_D4, OCARINA_PITCH_F4 };
+u8 sRing[kRing];
+int sRingLen = 0;
+u8 sPrevPitch = OCARINA_PITCH_NONE;
+volatile bool sMatched = false;
+
+void ResetRing() {
+    sRingLen = 0;
+    sPrevPitch = OCARINA_PITCH_NONE;
+}
+
+void OnNote(uint8_t pitch, float, int8_t instrument) {
+    if (instrument == OCARINA_INSTRUMENT_OFF) {
+        ResetRing();
         return;
     }
-    if (play->msgCtx.lastPlayedSong != OCARINA_SONG_TIME || NearSongSpot(play)) {
+    const bool counts = (pitch != sPrevPitch) && (pitch != OCARINA_PITCH_NONE);
+    sPrevPitch = pitch;
+    if (!counts) {
         return;
     }
-    // Ours: Link puts the ocarina away (as the Song of Soaring does) rather than waiting, ocarina in hand,
-    // for something nearby to answer the song.
-    play->msgCtx.ocarinaMode = OCARINA_MODE_04;
+    if (sRingLen == kRing) {
+        for (int i = 1; i < kRing; i++) {
+            sRing[i - 1] = sRing[i];
+        }
+        sRingLen--;
+    }
+    sRing[sRingLen++] = pitch;
+    if (sRingLen < 6) {
+        return;
+    }
+    for (int i = 0; i < 6; i++) {
+        if (sRing[sRingLen - 6 + i] != kTimePitches[i]) {
+            return;
+        }
+    }
+    sMatched = true;
+    sRingLen = 0;
+}
+
+// Song matched while Link plays freely: end the ocarina session ourselves (the Song of Soaring's way).
+void TryTakeSong(PlayState* play) {
+    MessageContext* msgCtx = &play->msgCtx;
+    if (msgCtx->msgMode == MSGMODE_OCARINA_STARTING) {
+        ResetRing();
+    }
+    if (!sMatched) {
+        return;
+    }
+    sMatched = false;
+    if (!gComboStoryMode || msgCtx->msgMode != MSGMODE_OCARINA_PLAYING ||
+        msgCtx->ocarinaAction != OCARINA_ACTION_FREE_PLAY || NearSongSpot(play) ||
+        !CHECK_QUEST_ITEM(QUEST_SONG_TIME)) {
+        return; // a time block, the Door of Time, a lesson...: Hyrule's own Song of Time carries on
+    }
+    AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_OFF);
+    Sfx_PlaySfxCentered(NA_SE_SY_CORRECT_CHIME);
+    msgCtx->ocarinaMode = OCARINA_MODE_04; // Link puts the ocarina away
+    Message_CloseTextbox(play);
     sWaitFrames = 0;
     Trace("song of time (adult %d, era %d)", (int)LINK_IS_ADULT, sEra);
     sState = TT_WAIT_CLOSE;
@@ -123,7 +176,11 @@ void OnSongAction() {
 
 void OnFrame() {
     PlayState* play = gPlayState;
-    if (play == nullptr || sState == TT_OFF) {
+    if (play == nullptr) {
+        return;
+    }
+    if (sState == TT_OFF) {
+        TryTakeSong(play);
         return;
     }
     MessageContext* msgCtx = &play->msgCtx;
@@ -138,13 +195,6 @@ void OnFrame() {
                     player->csAction != PLAYER_CSACTION_NONE) {
                     return; // still putting the ocarina away
                 }
-            }
-            // The song's own effect (the time wipe) runs its course first.
-            if (Actor_Find(&play->actorCtx, ACTOR_OCEFF_WIPE, ACTORCAT_ITEMACTION) != nullptr) {
-                return;
-            }
-            if (++sWaitFrames < 10) {
-                return;
             }
             sWaitFrames = 0;
             BuildPrompt();
@@ -186,9 +236,14 @@ void EnsureHooks() {
         return;
     }
     sHooked = true;
-    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnOcarinaSongAction>([]() { OnSongAction(); });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnOcarinaNote>(
+        [](uint8_t pitch, float modulator, int8_t instrument) { OnNote(pitch, modulator, instrument); });
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnGameFrameUpdate>([]() { OnFrame(); });
-    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t) { sState = TT_OFF; });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSceneInit>([](int16_t) {
+        sState = TT_OFF;
+        ResetRing();
+        sMatched = false;
+    });
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnOpenText>(
         TEXT_COMBO_STORY_TIME, [](uint16_t* textId, bool* loadFromMessageTable) {
             sPromptMsg.LoadIntoFont();
