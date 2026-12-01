@@ -55,7 +55,7 @@ void BuildHammer() {
     const f32 mean[3] = { 7.5f, 10.75f, -6.16f };
     const f32 gripT = -50.0f; // along a, from the model's centre
     const f32 grip[3] = { mean[0] + a[0] * gripT, mean[1] + a[1] * gripT, mean[2] + a[2] * gripT };
-    const f32 s = 55.0f; // the model is in world units; the hand's frame is 100x (Link's 0.01 scale)
+    const f32 s = 42.0f; // the model is in world units, the hand's frame 100x (Link's 0.01 scale); sized for child Link
 
     MtxF mf;
     for (int i = 0; i < 3; i++) {

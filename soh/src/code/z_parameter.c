@@ -4439,6 +4439,10 @@ void Interface_DrawItemButtons(PlayState* play) {
 int16_t gItemIconWidth[] = { 30, 24, 24, 24, 16, 16, 16, 16 };
 int16_t gItemIconDD[] = { 550, 680, 680, 680, 1024, 1024, 1024, 1024 };
 
+#ifdef COMBO_BUILD
+const char* Combo_ForeignButtonIcon(s16 button);
+#endif
+
 void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
     OPEN_DISPS(play->state.gfxCtx);
     GraphicsContext* gfxCtx = play->state.gfxCtx;
@@ -4668,8 +4672,22 @@ void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
         ItemIconPos[3][1] = ItemIconPos_ori[3][1];
     }
 
+#ifdef COMBO_BUILD
+    // ComboShip Story mode: a Termina item on this button shows Termina's icon
+    // (soh/Enhancements/combo/ComboGreatFairySword.cpp).
+    const char* comboForeignIcon = Combo_ForeignButtonIcon(button);
+    if (comboForeignIcon != NULL) {
+        gSPComboRMPush(OVERLAY_DISP++, "mm");
+        texture = (void*)comboForeignIcon;
+    }
+#endif
     gDPLoadTextureBlock(OVERLAY_DISP++, texture, G_IM_FMT_RGBA, G_IM_SIZ_32b, 32, 32, 0, G_TX_NOMIRROR | G_TX_WRAP,
                         G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+#ifdef COMBO_BUILD
+    if (comboForeignIcon != NULL) {
+        gSPComboRMPop(OVERLAY_DISP++);
+    }
+#endif
 
     gSPWideTextureRectangle(OVERLAY_DISP++, ItemIconPos[button][0] << 2, ItemIconPos[button][1] << 2,
                             (ItemIconPos[button][0] + gItemIconWidth[button]) << 2,

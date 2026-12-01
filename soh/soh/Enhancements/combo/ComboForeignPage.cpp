@@ -29,6 +29,11 @@ extern int gComboStoryMode;
 int Combo_PowderKegReady(void);
 int Combo_PowderKegPending(void);
 void Combo_PowderKegEnsureHooks(void);
+int Combo_GfsAssign(PlayState* play, int btn);
+int Combo_GfsAssigned(void);
+int Combo_GfsGetButton(void);
+void Combo_GfsSetButton(int btn);
+void Combo_GfsEnsureHooks(void);
 }
 
 namespace {
@@ -101,6 +106,7 @@ bool IsMask(int mmItem) {
 }
 
 constexpr int kMMPowderKeg = 0x0C; // ITEM_POWDER_KEG
+constexpr int kMMGreatFairySword = 0x10; // ITEM_SWORD_GREAT_FAIRY
 
 // What works in Hyrule so far: the Powder Keg, and wearing the masks (child Link only; adult Link has no
 // mask fit).
@@ -108,11 +114,17 @@ bool UsableHere(int mmItem) {
     if (mmItem == kMMPowderKeg) {
         return true;
     }
+    if (mmItem == kMMGreatFairySword) {
+        return !LINK_IS_ADULT; // goes on a C button
+    }
     return IsMask(mmItem) && !LINK_IS_ADULT &&
            (HyruleMaskFor(mmItem) != PLAYER_MASK_NONE || sMaskDLPath != nullptr);
 }
 
 bool IsWorn(PlayState* play, int mmItem) {
+    if (mmItem == kMMGreatFairySword) {
+        return Combo_GfsAssigned() != 0;
+    }
     if (!IsMask(mmItem) || sDrawnMask != mmItem) {
         return false;
     }
@@ -224,6 +236,13 @@ void UpdateCursor(PlayState* play) {
             WearMask(play, item);
             Audio_PlaySfxGeneral(NA_SE_PL_CHANGE_ARMS, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
                                  &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+        } else if (item == kMMGreatFairySword && !CHECK_BTN_ALL(input->press.button, BTN_A) &&
+                   Combo_GfsAssign(play, CHECK_BTN_ALL(input->press.button, BTN_CLEFT)   ? 1
+                                         : CHECK_BTN_ALL(input->press.button, BTN_CDOWN) ? 2
+                                                                                         : 3)) {
+            // On that C button now (Hyrule's hammer underneath; see ComboGreatFairySword.cpp).
+            Audio_PlaySfxGeneral(NA_SE_SY_DECIDE, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                                 &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
         } else if (CHECK_BTN_ALL(input->press.button, BTN_A) && item == kMMPowderKeg && Combo_PowderKegReady()) {
             // Readied: Link sets it down, fuse lit, when the menu closes.
             Audio_PlaySfxGeneral(NA_SE_SY_DECIDE, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
@@ -249,17 +268,23 @@ extern "C" COMBO_EXPORT void SOH_SetForeignMaskProvider(FnPath maskDL) {
 
 // The Termina mask Link wears in Hyrule (an MM item id, 0xFF for none), kept with the slot by the launcher
 // (container combo.story.hyruleMask).
+// Also carries the Great Fairy's Sword's C button in bits 8-9.
 extern "C" COMBO_EXPORT int SOH_StoryGetHyruleMask(void) {
-    return sDrawnMask;
+    return (sDrawnMask & 0xFF) | ((Combo_GfsGetButton() & 0x3) << 8);
 }
 
-extern "C" COMBO_EXPORT void SOH_StorySetHyruleMask(int mmItem) {
+extern "C" COMBO_EXPORT void SOH_StorySetHyruleMask(int value) {
+    const int mmItem = value & 0xFF;
     sDrawnMask = IsMask(mmItem) ? mmItem : kItemNone;
+    Combo_GfsSetButton((value >> 8) & 0x3);
 }
 
 // Player_PostLimbDrawGameplay, head limb: a Termina mask Hyrule has no model for, drawn from Majora's Mask's
 // mask display list on the head's matrix.
 extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
+    if (gComboStoryMode) {
+        Combo_GfsEnsureHooks(); // the Great Fairy's Sword's hooks, in before the pause menu is first opened
+    }
     if (sDrawnMask == kItemNone) {
         return;
     }
@@ -369,6 +394,7 @@ extern "C" void Combo_ForeignPageDraw(PlayState* play) {
     gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
 
     Combo_PowderKegEnsureHooks();
+    Combo_GfsEnsureHooks();
     // The equipped outline behind the mask Link has on (and a readied Powder Keg).
     for (int i = 0; i < kSlots; i++) {
         const int item = SlotItem(i);
