@@ -70,13 +70,22 @@ void KeepEraAcrossAgeChange(bool adultAfter) {
 // Reload the scene with Link where he stands (SwitchAge's respawn, without the age switch).
 void ReloadInPlace(PlayState* play) {
     Player* player = GET_PLAYER(play);
-    if (play->sceneNum == SCENE_HYRULE_CASTLE || play->sceneNum == SCENE_OUTSIDE_GANONS_CASTLE) {
-        // One entrance, two scenes (the castle / its ruins): Link's spot in one is nowhere in the other.
-        play->nextEntranceIndex = ENTR_CASTLE_GROUNDS_SOUTH_EXIT;
-        play->transitionTrigger = TRANS_TRIGGER_START;
-        play->transitionType = TRANS_TYPE_FADE_WHITE;
-        gSaveContext.nextTransitionType = TRANS_TYPE_FADE_WHITE;
-        return;
+    {
+        // Some entrances lead to different scenes by era (the castle grounds / outside Ganon's Castle, the
+        // market / its ruins): Link's spot in one means nothing in the other, so arrive at the entrance.
+        const s32 layer = (EraIsAdult() ? 2 : 0) + (IS_DAY ? 0 : 1);
+        const s32 entrance = gSaveContext.entranceIndex;
+        if (gEntranceTable[entrance + layer].scene != play->sceneNum) {
+            gSaveContext.respawnFlag = 0;
+            play->nextEntranceIndex = (play->sceneNum == SCENE_HYRULE_CASTLE ||
+                                       play->sceneNum == SCENE_OUTSIDE_GANONS_CASTLE)
+                                          ? ENTR_CASTLE_GROUNDS_SOUTH_EXIT
+                                          : entrance;
+            play->transitionTrigger = TRANS_TRIGGER_START;
+            play->transitionType = TRANS_TYPE_FADE_WHITE;
+            gSaveContext.nextTransitionType = TRANS_TYPE_FADE_WHITE;
+            return;
+        }
     }
     gSaveContext.respawnFlag = 1;
     play->nextEntranceIndex = gSaveContext.entranceIndex;
