@@ -17,6 +17,9 @@
 #include <ship/resource/ResourceManagerScope.h>
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/frame_interpolation.h"
+#include <cstring>
+#include <string>
+#include <unordered_map>
 
 extern "C" {
 #include "z64.h"
@@ -190,10 +193,29 @@ void EnsureHooks() {
 } // namespace
 
 // The form's limbs: Hyrule's own placement (root, head turn, aiming...), Termina's display lists.
+// A limb's display list is a plain "__OTR__objects/..." path in Termina's archive; Hyrule's gSPDisplayList
+// would resolve that at once against Hyrule's own resources (and find nothing). As "__OTR__@mm:<path>" it is
+// left to the renderer, which loads it, and everything in it, from Termina's.
+Gfx* RoutedToMM(Gfx* dl) {
+    static std::unordered_map<const void*, std::string> sRouted;
+    if (dl == nullptr) {
+        return nullptr;
+    }
+    auto it = sRouted.find(dl);
+    if (it == sRouted.end()) {
+        const char* path = (const char*)dl;
+        if (strncmp(path, "__OTR__", 7) != 0 || path[7] == '@') {
+            return dl;
+        }
+        it = sRouted.emplace(dl, std::string("__OTR__@mm:") + (path + 7)).first;
+    }
+    return (Gfx*)it->second.c_str();
+}
+
 s32 ComboForm_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot, void* data) {
     Gfx* keep = *dList;
     Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, data);
-    *dList = keep;
+    *dList = RoutedToMM(keep);
     return false;
 }
 
