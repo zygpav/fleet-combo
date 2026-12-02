@@ -364,18 +364,17 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
     // whatever those segments last held.
     static Gfx sSegNothing[] = { gsSPEndDisplayList() };
     static Gfx sSegEnvOpaque[] = { gsDPSetEnvColor(0, 0, 0, 255), gsSPEndDisplayList() };
-    static Mtx sSegIdentity[8];
-    static bool sSegIdentityReady = false;
-    if (!sSegIdentityReady) {
-        for (int i = 0; i < 8; i++) {
-            sSegIdentity[i] = gMtxClear;
-        }
-        sSegIdentityReady = true;
+    // The hair/ear joints (segment 0x0B, loaded in place of the modelview): the head's own matrix for each,
+    // so they sit on the mask in their rest pose.
+    Mtx* head = MATRIX_NEWMTX(play->state.gfxCtx);
+    Mtx* joints = (Mtx*)Graph_Alloc(play->state.gfxCtx, 8 * sizeof(Mtx));
+    for (int i = 0; i < 8; i++) {
+        joints[i] = *head;
     }
     gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)sSegNothing);
     gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)sSegEnvOpaque);
-    gSPSegment(POLY_OPA_DISP++, 0x0B, (uintptr_t)sSegIdentity);
-    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    gSPSegment(POLY_OPA_DISP++, 0x0B, (uintptr_t)joints);
+    gSPMatrix(POLY_OPA_DISP++, head, G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)it->second.c_str());
     CLOSE_DISPS(play->state.gfxCtx);
 }
