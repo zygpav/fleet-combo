@@ -213,7 +213,7 @@ void ComboPicto_DrawStrips(GraphicsContext* gfxCtx, int top) {
     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 250, 160, 160, 255); // Termina's sepia
     for (int strip = 0; strip < kPhotoH / 8; strip++) {
         u8* tex = sPhotoI8 + strip * kPhotoW * 8;
-        gSPInvalidateTexCache(OVERLAY_DISP++, tex);
+        gSPInvalidateTexCache(OVERLAY_DISP++, (uintptr_t)tex);
         gDPLoadTextureBlock(OVERLAY_DISP++, tex, G_IM_FMT_I, G_IM_SIZ_8b, kPhotoW, 8, 0, G_TX_NOMIRROR | G_TX_WRAP,
                             G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
         const int y = top + strip * 8;
