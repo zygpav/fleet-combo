@@ -83,6 +83,30 @@ FlexSkeletonHeader* Skeleton(int form) {
         Ship::ResourceManagerScope scope(mm);
         skel = (FlexSkeletonHeader*)mm->GetResourceRawPointer(kModels[form].skeleton);
     }
+    {
+        FILE* f = fopen("logs/combo_form.log", "a");
+        if (f != nullptr) {
+            fprintf(f, "form %d skel %p", form, (void*)skel);
+            if (skel != nullptr) {
+                fprintf(f, " seg %p limbs %d dlists %d", (void*)skel->sh.segment, skel->sh.limbCount, skel->dListCount);
+                if (skel->sh.segment != nullptr && skel->sh.limbCount > 0) {
+                    for (int i = 0; i < skel->sh.limbCount && i < 3; i++) {
+                        LodLimb* limb = (LodLimb*)skel->sh.segment[i];
+                        fprintf(f, "\n  limb %d %p", i, (void*)limb);
+                        if (limb != nullptr) {
+                            fprintf(f, " pos %d %d %d child %d sib %d dl0 %p", limb->jointPos.x, limb->jointPos.y,
+                                    limb->jointPos.z, limb->child, limb->sibling, (void*)limb->dLists[0]);
+                            if (limb->dLists[0] != nullptr) {
+                                fprintf(f, " '%.70s'", (const char*)limb->dLists[0]);
+                            }
+                        }
+                    }
+                }
+            }
+            fputc('\n', f);
+            fclose(f);
+        }
+    }
     if (skel == nullptr || skel->sh.segment == nullptr || skel->sh.limbCount != PLAYER_LIMB_MAX - 1) {
         return nullptr;
     }
