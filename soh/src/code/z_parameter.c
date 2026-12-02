@@ -4441,6 +4441,12 @@ int16_t gItemIconDD[] = { 550, 680, 680, 680, 1024, 1024, 1024, 1024 };
 
 #ifdef COMBO_BUILD
 const char* Combo_ForeignButtonIcon(s16 button);
+// Story mode: Termina's transformations in Hyrule (ComboTransform.cpp; 1 Goron: heat-proof, 2 Zora: breathes
+// underwater).
+int Combo_FormCurrent(void);
+#define COMBO_FORM_IS(form) || (Combo_FormCurrent() == (form))
+#else
+#define COMBO_FORM_IS(form)
 #endif
 
 void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
@@ -6712,12 +6718,12 @@ void Interface_Update(PlayState* play) {
 
     if (sEnvHazard == PLAYER_ENV_HAZARD_HOTROOM) {
         if (CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC) == EQUIP_VALUE_TUNIC_GORON ||
-            CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0) {
+            CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0 COMBO_FORM_IS(1)) {
             sEnvHazard = PLAYER_ENV_HAZARD_NONE;
         }
     } else if ((Player_GetEnvironmentalHazard(play) >= 2) && (Player_GetEnvironmentalHazard(play) < 5)) {
         if (CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC) == EQUIP_VALUE_TUNIC_ZORA ||
-            CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0) {
+            CVarGetInteger(CVAR_CHEAT("SuperTunic"), 0) != 0 COMBO_FORM_IS(2)) {
             sEnvHazard = PLAYER_ENV_HAZARD_NONE;
         }
     }

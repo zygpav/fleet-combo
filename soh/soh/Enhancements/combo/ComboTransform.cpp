@@ -1,0 +1,208 @@
+// ComboShip Story mode: Termina's transformation masks in Hyrule (stage 1: the body and its nature).
+//
+// Wearing the Deku, Goron, Zora or Fierce Deity Mask from the Termina page turns Link into that form. Both
+// games' Link skeletons have the same 21 limbs in the same order, so Hyrule's own animations drive Termina's
+// form bodies directly: Player_DrawGameplay asks Combo_FormDraw, which draws Majora's Mask's skeleton for
+// the form (from mm.o2r, inside an "mm" resource bracket) with Link's current joint table.
+//
+// What each form is like so far:
+//   Deku          small; can't swim (as in Termina, water sends him back to where he stood).
+//   Goron         heavy: sinks and walks along the bottom, fire- and heat-proof.
+//   Zora          breathes underwater and swims twice as fast.
+//   Fierce Deity  Termina's strongest form.
+// While transformed Link keeps only the ocarina among his items (Termina's forms play their own
+// instruments); B still attacks. The forms' own moves (Goron roll, Zora fins, Deku bubble...) come next.
+#include <libultraship/libultraship.h>
+#include <ship/resource/CrossRMRegistry.h>
+#include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/frame_interpolation.h"
+
+extern "C" {
+#include "z64.h"
+#include "macros.h"
+#include "functions.h"
+#include "variables.h"
+extern int gComboStoryMode;
+extern PlayState* gPlayState;
+int Combo_StoryWornMask(void);
+}
+
+namespace {
+
+enum Form { FORM_NONE = -1, FORM_FIERCE_DEITY, FORM_GORON, FORM_ZORA, FORM_DEKU };
+
+struct FormModel {
+    const char* skeleton;
+    const char* eyes;  // segment 8 (NULL: the form's head draws its own)
+    const char* mouth; // segment 9
+    bool lodLimbs;     // the skeleton's limbs carry near/far display lists
+};
+
+const FormModel kModels[] = {
+    { "__OTR__objects/object_link_boy/gLinkFierceDeitySkel", nullptr, nullptr, true },
+    { "__OTR__objects/object_link_goron/gLinkGoronSkel", "__OTR__objects/object_link_goron/gLinkGoronEyesOpenTex",
+      nullptr, false },
+    { "__OTR__objects/object_link_zora/gLinkZoraSkel", "__OTR__objects/object_link_zora/gLinkZoraEyesOpenTex",
+      "__OTR__objects/object_link_zora/gLinkZoraMouthClosedTex", true },
+    { "__OTR__objects/object_link_nuts/gLinkDekuSkel", nullptr, nullptr, true },
+};
+
+bool sHooked = false;
+int sLastForm = FORM_NONE;
+int sFlash = 0;
+
+int CurrentForm() {
+    if (!gComboStoryMode) {
+        return FORM_NONE;
+    }
+    switch (Combo_StoryWornMask()) {
+        case 0x35: return FORM_FIERCE_DEITY;
+        case 0x33: return FORM_GORON;
+        case 0x34: return FORM_ZORA;
+        case 0x32: return FORM_DEKU;
+        default: return FORM_NONE;
+    }
+}
+
+FlexSkeletonHeader* Skeleton(int form) {
+    auto mm = Ship::CrossRMRegistry::Get("mm");
+    if (mm == nullptr) {
+        return nullptr;
+    }
+    return (FlexSkeletonHeader*)mm->GetResourceRawPointer(kModels[form].skeleton);
+}
+
+// Each frame, after Player_Update: the form's nature.
+void PlayerUpdate() {
+    PlayState* play = gPlayState;
+    if (play == nullptr) {
+        return;
+    }
+    Player* player = GET_PLAYER(play);
+    const int form = CurrentForm();
+    if (form != sLastForm) {
+        if (form != FORM_NONE || sLastForm != FORM_NONE) {
+            sFlash = 12; // the change's flash
+            Sfx_PlaySfxCentered(NA_SE_SY_CAMERA_ZOOM_DOWN);
+        }
+        sLastForm = form;
+        if (form == FORM_NONE) {
+            // Back to Link's own tunic and boots.
+            player->currentTunic = CUR_EQUIP_VALUE(EQUIP_TYPE_TUNIC) - 1;
+            player->currentBoots = CUR_EQUIP_VALUE(EQUIP_TYPE_BOOTS) - 1;
+        }
+    }
+    switch (form) {
+        case FORM_GORON:
+            player->currentTunic = PLAYER_TUNIC_GORON; // heat-proof
+            player->currentBoots = PLAYER_BOOTS_IRON;  // heavy: sinks, walks the bottom
+            break;
+        case FORM_ZORA:
+            player->currentTunic = PLAYER_TUNIC_ZORA; // breathes underwater
+            break;
+        case FORM_DEKU:
+            // A Deku can't swim: water sends him back to where he last stood, like a fall (Termina's way).
+            if ((player->stateFlags1 & PLAYER_STATE1_IN_WATER) && play->transitionTrigger == TRANS_TRIGGER_OFF) {
+                Play_TriggerVoidOut(play);
+            }
+            break;
+        default:
+            break;
+    }
+    if (sFlash > 0) {
+        sFlash--;
+    }
+}
+
+void EnsureHooks() {
+    if (sHooked || GameInteractor::Instance == nullptr) {
+        return;
+    }
+    sHooked = true;
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnPlayerUpdate>([]() { PlayerUpdate(); });
+    REGISTER_VB_SHOULD(VB_PLAYER_MODIFY_SWIM_SPEED, {
+        [[maybe_unused]] Player* player = va_arg(args, Player*);
+        f32* value = va_arg(args, f32*);
+        if (CurrentForm() == FORM_ZORA) {
+            *value *= 2.0f;
+        }
+    });
+    // Only the ocarina while transformed.
+    REGISTER_VB_SHOULD(VB_OVERRIDE_BUTTON_ITEM_USED, {
+        s32* i = va_arg(args, s32*);
+        [[maybe_unused]] Player* player = va_arg(args, Player*);
+        s32* item = va_arg(args, s32*);
+        if (CurrentForm() != FORM_NONE && *i >= 1 && *i <= 3 && *item < ITEM_NONE_FE &&
+            *item != ITEM_OCARINA_FAIRY && *item != ITEM_OCARINA_TIME) {
+            *item = ITEM_NONE_FE;
+            Sfx_PlaySfxCentered(NA_SE_SY_ERROR);
+        }
+    });
+}
+
+} // namespace
+
+// The form's limbs: Hyrule's own placement (root, head turn, aiming...), Termina's display lists.
+s32 ComboForm_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot, void* data) {
+    Gfx* keep = *dList;
+    Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, data);
+    *dList = keep;
+    return false;
+}
+
+// Hyrule's own after-limb work (body part positions for collision, held things), outside the "mm"
+// bracket so what it draws resolves against Hyrule's resources.
+void ComboForm_PostLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, void* data) {
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPComboRMPop(POLY_OPA_DISP++);
+    Player_PostLimbDrawGameplay(play, limbIndex, dList, rot, data);
+    gSPComboRMPush(POLY_OPA_DISP++, "mm");
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+
+// Player_DrawGameplay: draw Link as the form he is in. Returns 0 when he isn't transformed.
+extern "C" s32 Combo_FormDraw(PlayState* play, Player* player, s32 lod) {
+    EnsureHooks();
+    const int form = CurrentForm();
+    if (form == FORM_NONE) {
+        return 0;
+    }
+    FlexSkeletonHeader* skel = Skeleton(form);
+    if (skel == nullptr) {
+        return 0;
+    }
+    const FormModel& model = kModels[form];
+
+    OPEN_DISPS(play->state.gfxCtx);
+    gSPComboRMPush(POLY_OPA_DISP++, "mm");
+    if (model.eyes != nullptr) {
+        gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)model.eyes);
+    }
+    if (model.mouth != nullptr) {
+        gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)model.mouth);
+    }
+    gDPSetEnvColor(POLY_OPA_DISP++, 255, 255, 255, 255);
+    SkelAnime_DrawFlexLod(play, skel->sh.segment, player->skelAnime.jointTable, skel->dListCount,
+                          ComboForm_OverrideLimbDraw, ComboForm_PostLimbDraw, player,
+                          model.lodLimbs ? lod : 0);
+    gSPComboRMPop(POLY_OPA_DISP++);
+
+    if (sFlash > 0) {
+        // The change's flash, over the whole screen for a moment.
+        gDPPipeSync(OVERLAY_DISP++);
+        gDPSetRenderMode(OVERLAY_DISP++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+        gDPSetCombineMode(OVERLAY_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+        gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, sFlash * 20);
+        gDPFillRectangle(OVERLAY_DISP++, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    }
+    CLOSE_DISPS(play->state.gfxCtx);
+    return 1;
+}
+
+extern "C" void Combo_FormEnsureHooks(void) {
+    EnsureHooks();
+}
+
+extern "C" int Combo_FormCurrent(void) {
+    return CurrentForm();
+}

@@ -102,8 +102,6 @@ int HyruleMaskFor(int mmItem) {
     switch (mmItem) {
         case 0x3A: return PLAYER_MASK_KEATON;
         case 0x39: return PLAYER_MASK_BUNNY;
-        case 0x33: return PLAYER_MASK_GORON;
-        case 0x34: return PLAYER_MASK_ZORA;
         case 0x36: return PLAYER_MASK_TRUTH;
         default: return PLAYER_MASK_NONE;
     }
@@ -310,6 +308,8 @@ extern "C" int Combo_StoryWornMask(void) {
 }
 
 extern "C" void Combo_MaskEffectsEnsureHooks(void);
+extern "C" int Combo_FormCurrent(void);
+extern "C" void Combo_FormEnsureHooks(void);
 
 // Player_PostLimbDrawGameplay, head limb: a Termina mask Hyrule has no model for, drawn from Majora's Mask's
 // mask display list on the head's matrix.
@@ -318,6 +318,7 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
         Combo_GfsEnsureHooks(); // the Great Fairy's Sword's hooks, in before the pause menu is first opened
         Combo_PictoEnsureHooks(); // the Pictograph Box's
         Combo_MaskEffectsEnsureHooks(); // what the Termina masks do in Hyrule
+        Combo_FormEnsureHooks();        // the transformation masks
         Combo_StoryTimeEnsureHooks(); // the Song of Time's age/era prompt
     }
     if (sDrawnMask == kItemNone) {
@@ -329,6 +330,9 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
     }
     if (player->unk_6AD != 0) {
         return; // first-person (C-up look, aiming, the Pictograph Box): the camera sits in Link's head
+    }
+    if (Combo_FormCurrent() >= 0) {
+        return; // a transformation mask: Link is the form (ComboTransform.cpp), not wearing it
     }
     const int hyrule = HyruleMaskFor(sDrawnMask);
     if (hyrule != PLAYER_MASK_NONE) {
