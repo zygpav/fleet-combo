@@ -86,30 +86,6 @@ FlexSkeletonHeader* Skeleton(int form) {
         Ship::ResourceManagerScope scope(mm);
         skel = (FlexSkeletonHeader*)mm->GetResourceRawPointer(kModels[form].skeleton);
     }
-    {
-        FILE* f = fopen("logs/combo_form.log", "a");
-        if (f != nullptr) {
-            fprintf(f, "form %d skel %p", form, (void*)skel);
-            if (skel != nullptr) {
-                fprintf(f, " seg %p limbs %d dlists %d", (void*)skel->sh.segment, skel->sh.limbCount, skel->dListCount);
-                if (skel->sh.segment != nullptr && skel->sh.limbCount > 0) {
-                    for (int i = 0; i < skel->sh.limbCount && i < 3; i++) {
-                        LodLimb* limb = (LodLimb*)skel->sh.segment[i];
-                        fprintf(f, "\n  limb %d %p", i, (void*)limb);
-                        if (limb != nullptr) {
-                            fprintf(f, " pos %d %d %d child %d sib %d dl0 %p", limb->jointPos.x, limb->jointPos.y,
-                                    limb->jointPos.z, limb->child, limb->sibling, (void*)limb->dLists[0]);
-                            if (limb->dLists[0] != nullptr) {
-                                fprintf(f, " '%.70s'", (const char*)limb->dLists[0]);
-                            }
-                        }
-                    }
-                }
-            }
-            fputc('\n', f);
-            fclose(f);
-        }
-    }
     if (skel == nullptr || skel->sh.segment == nullptr || skel->sh.limbCount != PLAYER_LIMB_MAX - 1) {
         return nullptr;
     }
@@ -212,8 +188,34 @@ Gfx* RoutedToMM(Gfx* dl) {
     return (Gfx*)it->second.c_str();
 }
 
+// Hyrule's animations are Link's; Termina's Goron and Zora stand their own way. The difference between
+// Termina's human idle and the form's idle (frame 0 of link_normal_wait_free vs pg_wait / pz_wait), per
+// limb, laid over every frame of Hyrule's animation: the form keeps Link's motion in its own stance (and
+// the Goron's tucked-away "hat" piece stays tucked behind his head).
+const s16 kPoseOffset[2][PLAYER_LIMB_MAX][3] = {
+    // Goron
+    { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 417, 0 }, { 0, 0, 0 }, { -3332, -1245, -1084 }, { 0, 0, 351 },
+      { -199, 447, 94 }, { 2427, 1076, -797 }, { 0, 0, 170 }, { -59, -691, -282 }, { 0, 1878, 0 },
+      { 24, 431, 2018 }, { 0, 0, -4136 }, { 0, 0, 0 }, { -1661, -938, 809 }, { 3823, 3641, 2852 },
+      { -2695, 2323, -213 }, { 1338, 1010, -932 }, { -3823, -3641, 2644 }, { -1209, -983, 500 }, { 0, 0, 0 },
+      { 0, 0, 0 } },
+    // Zora
+    { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 417, 0 }, { 0, 0, 0 }, { -2602, -2075, 665 }, { 0, 0, -3432 },
+      { -1481, 982, 1819 }, { 1902, 1991, 939 }, { 0, 0, -3561 }, { 1333, -1318, 1529 }, { 0, 2659, 0 },
+      { 24, 431, 3942 }, { 0, 0, 284 }, { 0, 0, 0 }, { -2353, 2885, 1901 }, { 0, 0, 3034 },
+      { -2695, 2323, -213 }, { 2030, -2813, 160 }, { 0, 0, 2826 }, { -1209, -983, 500 }, { 0, 0, 0 },
+      { 0, 0, 0 } },
+};
+
 s32 ComboForm_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3s* rot, void* data) {
     Gfx* keep = *dList;
+    const int form = CurrentForm();
+    if ((form == FORM_GORON || form == FORM_ZORA) && limbIndex > PLAYER_LIMB_ROOT && limbIndex < PLAYER_LIMB_MAX) {
+        const s16* d = kPoseOffset[form == FORM_GORON ? 0 : 1][limbIndex];
+        rot->x += d[0];
+        rot->y += d[1];
+        rot->z += d[2];
+    }
     Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, data);
     *dList = RoutedToMM(keep);
     return false;
@@ -245,10 +247,10 @@ extern "C" s32 Combo_FormDraw(PlayState* play, Player* player, s32 lod) {
     OPEN_DISPS(play->state.gfxCtx);
     gSPComboRMPush(POLY_OPA_DISP++, "mm");
     if (model.eyes != nullptr) {
-        gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)model.eyes);
+        __gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)model.eyes); // resolved in the "mm" bracket
     }
     if (model.mouth != nullptr) {
-        gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)model.mouth);
+        __gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)model.mouth);
     }
     gDPSetEnvColor(POLY_OPA_DISP++, 255, 255, 255, 255);
     SkelAnime_DrawFlexLod(play, skel->sh.segment, player->skelAnime.jointTable, skel->dListCount,
