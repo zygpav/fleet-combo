@@ -12345,14 +12345,9 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
     gSPSegment(POLY_XLU_DISP++, 0x0C, cullDList);
 
 #ifdef COMBO_BUILD
-    {
-        // Story mode: transformed by a Termina mask, Link is drawn as that form (ComboTransform.cpp).
-        extern s32 Combo_FormDraw(PlayState * play, Player * player, s32 lod);
-        if (Combo_FormDraw(play, this, lod)) {
-            CLOSE_DISPS(play->state.gfxCtx);
-            return;
-        }
-    }
+    // Story mode: transformed by a Termina mask, Link is drawn as that form (ComboTransform.cpp).
+    extern s32 Combo_FormDraw(PlayState * play, Player * player, s32 lod);
+    if (!Combo_FormDraw(play, this, lod)) {
 #endif
     Player_DrawImpl(play, this->skelAnime.skeleton, this->skelAnime.jointTable, this->skelAnime.dListCount, lod,
                     this->currentTunic, this->currentBoots, this->actor.shape.face, overrideLimbDraw,
@@ -12434,6 +12429,9 @@ void Player_DrawGameplay(PlayState* play, Player* this, s32 lod, Gfx* cullDList,
         }
     }
 
+#ifdef COMBO_BUILD
+    }
+#endif
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
