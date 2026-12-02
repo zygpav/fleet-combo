@@ -319,6 +319,9 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
         sDrawnMask = kItemNone;
         return;
     }
+    if (player->unk_6AD != 0) {
+        return; // first-person (C-up look, aiming, the Pictograph Box): the camera sits in Link's head
+    }
     const int hyrule = HyruleMaskFor(sDrawnMask);
     if (hyrule != PLAYER_MASK_NONE) {
         if (player->currentMask != hyrule) {

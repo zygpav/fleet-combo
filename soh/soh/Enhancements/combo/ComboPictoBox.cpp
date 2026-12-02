@@ -62,6 +62,16 @@ bool sKeptValid = false;
 
 CustomMessage sKeepMsg;
 
+void Trace(const char* fmt, int a = 0, int b = 0) {
+    FILE* f = fopen("logs/combo_picto.log", "a");
+    if (f != nullptr) {
+        fprintf(f, fmt, a, b);
+        fputc('\n', f);
+        fclose(f);
+    }
+}
+int sLastTracedDraw = -1;
+
 bool OnButton() {
     return gComboStoryMode && sButton >= 1 && sButton <= 3 && gSaveContext.equips.buttonItems[sButton] == kUnderlying;
 }
@@ -144,6 +154,7 @@ void Raise(PlayState* play, Player* player) {
     }
     player->unk_6AD = 1; // Hyrule's first-person look (Player_ActionHandler_0 -> 13)
     sState = PB_LENS;
+    Trace("raise");
     Sfx_PlaySfxCentered(NA_SE_SY_CAMERA_ZOOM_DOWN);
 }
 
@@ -201,13 +212,13 @@ void FrameUpdate() {
 // Drawing with OPEN_DISPS stays at file scope (its block-scope declarations need external linkage).
 void ComboPicto_DrawStrips(GraphicsContext* gfxCtx, int top) {
     OPEN_DISPS(gfxCtx);
+    Gfx_SetupDL_39Overlay(gfxCtx);
     gDPPipeSync(OVERLAY_DISP++);
     gDPSetRenderMode(OVERLAY_DISP++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(OVERLAY_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 200, 200, 200, 250);
     gDPFillRectangle(OVERLAY_DISP++, kPhotoLeft - 10, top - 10, kPhotoLeft + kPhotoW + 11, top + kPhotoH + 7);
-
-    Gfx_SetupDL_39Overlay(gfxCtx);
+    gDPPipeSync(OVERLAY_DISP++);
     gDPSetRenderMode(OVERLAY_DISP++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
     gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEI_PRIM, G_CC_MODULATEI_PRIM);
     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 250, 160, 160, 255); // Termina's sepia
@@ -269,6 +280,10 @@ void ComboPicto_Draw() {
         return;
     }
     GraphicsContext* gfxCtx = play->state.gfxCtx;
+    if (sLastTracedDraw != (int)sState) {
+        sLastTracedDraw = (int)sState;
+        Trace("draw state %d", (int)sState);
+    }
     switch (sState) {
         case PB_SHOOT: {
             OPEN_DISPS(gfxCtx);
@@ -295,6 +310,7 @@ void ComboPicto_Draw() {
     }
     if (sFlash > 0) {
         OPEN_DISPS(gfxCtx);
+        Gfx_SetupDL_39Overlay(gfxCtx);
         gDPPipeSync(OVERLAY_DISP++);
         gDPSetRenderMode(OVERLAY_DISP++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
         gDPSetCombineMode(OVERLAY_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
