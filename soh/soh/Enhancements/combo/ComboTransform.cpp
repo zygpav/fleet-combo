@@ -14,6 +14,7 @@
 // instruments); B still attacks. The forms' own moves (Goron roll, Zora fins, Deku bubble...) come next.
 #include <libultraship/libultraship.h>
 #include <ship/resource/CrossRMRegistry.h>
+#include <ship/resource/ResourceManagerScope.h>
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/frame_interpolation.h"
 
@@ -64,12 +65,34 @@ int CurrentForm() {
     }
 }
 
+// Majora's Mask's skeleton for the form, loaded with Termina's resource manager active (its limbs load
+// through whatever manager is active), checked once: NULL if anything is missing, and Link stays himself.
 FlexSkeletonHeader* Skeleton(int form) {
+    static FlexSkeletonHeader* sSkel[4] = {};
+    static bool sTried[4] = {};
+    if (sTried[form]) {
+        return sSkel[form];
+    }
+    sTried[form] = true;
     auto mm = Ship::CrossRMRegistry::Get("mm");
     if (mm == nullptr) {
         return nullptr;
     }
-    return (FlexSkeletonHeader*)mm->GetResourceRawPointer(kModels[form].skeleton);
+    FlexSkeletonHeader* skel;
+    {
+        Ship::ResourceManagerScope scope(mm);
+        skel = (FlexSkeletonHeader*)mm->GetResourceRawPointer(kModels[form].skeleton);
+    }
+    if (skel == nullptr || skel->sh.segment == nullptr || skel->sh.limbCount != PLAYER_LIMB_MAX - 1) {
+        return nullptr;
+    }
+    for (int i = 0; i < skel->sh.limbCount; i++) {
+        if (skel->sh.segment[i] == nullptr) {
+            return nullptr;
+        }
+    }
+    sSkel[form] = skel;
+    return skel;
 }
 
 // Each frame, after Player_Update: the form's nature.
