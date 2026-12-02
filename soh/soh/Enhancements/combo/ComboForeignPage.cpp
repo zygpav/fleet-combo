@@ -304,12 +304,20 @@ extern "C" COMBO_EXPORT void SOH_StorySetHyruleMask(int value) {
     Combo_PictoSetButton((value >> 12) & 0x3);
 }
 
+// The Termina mask Link has on (MM item id, 0xFF none): ComboMaskEffects.cpp.
+extern "C" int Combo_StoryWornMask(void) {
+    return sDrawnMask;
+}
+
+extern "C" void Combo_MaskEffectsEnsureHooks(void);
+
 // Player_PostLimbDrawGameplay, head limb: a Termina mask Hyrule has no model for, drawn from Majora's Mask's
 // mask display list on the head's matrix.
 extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
     if (gComboStoryMode) {
         Combo_GfsEnsureHooks(); // the Great Fairy's Sword's hooks, in before the pause menu is first opened
         Combo_PictoEnsureHooks(); // the Pictograph Box's
+        Combo_MaskEffectsEnsureHooks(); // what the Termina masks do in Hyrule
         Combo_StoryTimeEnsureHooks(); // the Song of Time's age/era prompt
     }
     if (sDrawnMask == kItemNone) {
