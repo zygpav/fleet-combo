@@ -117,11 +117,13 @@ extern "C" int Combo_GfsAssigned(void) {
     return OnButton() ? 1 : 0;
 }
 
+extern "C" const char* Combo_PictoButtonIcon(s16 button);
+
 extern "C" const char* Combo_ForeignButtonIcon(s16 button) {
     if (button == sGfsButton && OnButton()) {
         return "__OTR__icon_item_static_yar/gItemIconGreatFairysSwordTex";
     }
-    return nullptr;
+    return Combo_PictoButtonIcon(button);
 }
 
 extern "C" int Combo_GfsGetButton(void) {

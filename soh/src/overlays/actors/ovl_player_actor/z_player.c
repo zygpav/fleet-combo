@@ -12793,6 +12793,13 @@ void Player_Action_8084B1D8(Player* this, PlayState* play) {
     if (CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0) != 0) {
         buttonsToCheck |= BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT;
     }
+#ifdef COMBO_BUILD
+    {
+        // Story mode: the Pictograph Box up (ComboPictoBox.cpp) takes A (picture) and R (the kept one).
+        extern u16 Combo_PictoFirstPerson(PlayState * play, Player * player);
+        buttonsToCheck &= ~Combo_PictoFirstPerson(play, this);
+    }
+#endif
     if ((this->csAction != 0) || (this->unk_6AD == 0) || (this->unk_6AD >= 4) || Player_UpdateHostileLockOn(this) ||
         (this->focusActor != NULL) || !func_8083AD4C(play, this) ||
         (((this->unk_6AD == 2) &&

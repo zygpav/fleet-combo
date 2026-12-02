@@ -251,6 +251,7 @@ typedef enum {
     TEXT_COMBO_STORY_TRAVEL = 0x9218,
     // ComboShip Story mode: Song of Time (Link's age / the era)
     TEXT_COMBO_STORY_TIME = 0x9219,
+    TEXT_COMBO_PICTO_KEEP = 0x921A,
 #endif
 } TextIDs;
 

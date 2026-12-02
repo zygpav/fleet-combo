@@ -2790,16 +2790,68 @@ static FnSetInt MM_StorySetTermGear = nullptr;
 // The Termina mask Link wears in Hyrule (MM item id, 0xFF none), kept as combo.story.hyruleMask.
 static FnGetInt SOH_StoryGetHyruleMask = nullptr;
 static FnSetInt SOH_StorySetHyruleMask = nullptr;
+// The picture taken in Hyrule with Termina's Pictograph Box (5-bit packed, 160x112), kept as hex in
+// combo.story.hyrulePicto.
+typedef int (*FnGetBytes)(unsigned char* out, int size);
+typedef void (*FnSetBytes)(const unsigned char* data, int size);
+static FnGetBytes SOH_StoryGetHyrulePicto = nullptr;
+static FnSetBytes SOH_StorySetHyrulePicto = nullptr;
+static std::string Story_HyrulePictoHex() {
+    std::string hex;
+    if (!SOH_StoryGetHyrulePicto)
+        return hex;
+    std::vector<unsigned char> buf(16384);
+    const int n = SOH_StoryGetHyrulePicto(buf.data(), (int)buf.size());
+    static const char* kDigits = "0123456789abcdef";
+    hex.reserve(n * 2);
+    for (int i = 0; i < n; i++) {
+        hex.push_back(kDigits[buf[i] >> 4]);
+        hex.push_back(kDigits[buf[i] & 0xF]);
+    }
+    return hex;
+}
+static void Story_LoadHyrulePicto(const std::string& hex) {
+    if (!SOH_StorySetHyrulePicto)
+        return;
+    std::vector<unsigned char> buf;
+    buf.reserve(hex.size() / 2);
+    auto nib = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9')
+            return ch - '0';
+        if (ch >= 'a' && ch <= 'f')
+            return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F')
+            return ch - 'A' + 10;
+        return -1;
+    };
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) {
+        const int hi = nib(hex[i]), lo = nib(hex[i + 1]);
+        if (hi < 0 || lo < 0) {
+            buf.clear();
+            break;
+        }
+        buf.push_back((unsigned char)((hi << 4) | lo));
+    }
+    SOH_StorySetHyrulePicto(buf.empty() ? nullptr : buf.data(), (int)buf.size());
+}
 static void Story_SaveHyruleMask(int fileNum) {
     if (fileNum < 0 || !ComboIsValidSlot(fileNum) || !SOH_StoryGetHyruleMask)
         return;
     std::lock_guard<std::mutex> lk(g_containerMutex);
     auto& c = LoadOrCreateContainer(fileNum);
+    bool dirty = false;
     const int mask = SOH_StoryGetHyruleMask();
     if (c["combo"]["story"].value("hyruleMask", 0xFF) != mask) {
         c["combo"]["story"]["hyruleMask"] = mask;
-        FlushContainer(fileNum);
+        dirty = true;
     }
+    const std::string picto = Story_HyrulePictoHex();
+    if (!picto.empty() && c["combo"]["story"].value("hyrulePicto", std::string()) != picto) {
+        c["combo"]["story"]["hyrulePicto"] = picto;
+        dirty = true;
+    }
+    if (dirty)
+        FlushContainer(fileNum);
 }
 // Only the bound story slot's MM save, and only while it is the one resident in 2ship.
 static int Story_MMInventory(unsigned char* out48) {
@@ -2895,14 +2947,16 @@ static void Story_Bind(int fileNum, bool on) {
     }
     if (SOH_StorySetHyruleMask) {
         int mask = 0xFF;
+        std::string picto;
         if (on && ComboIsValidSlot(fileNum)) {
             std::lock_guard<std::mutex> lk(g_containerMutex);
             auto& c = LoadOrCreateContainer(fileNum);
-            mask = c.value("combo", nlohmann::json::object())
-                       .value("story", nlohmann::json::object())
-                       .value("hyruleMask", 0xFF);
+            const auto story = c.value("combo", nlohmann::json::object()).value("story", nlohmann::json::object());
+            mask = story.value("hyruleMask", 0xFF);
+            picto = story.value("hyrulePicto", std::string());
         }
         SOH_StorySetHyruleMask(mask);
+        Story_LoadHyrulePicto(picto);
     }
     if (SOH_SetStoryMode)
         SOH_SetStoryMode(on ? 1 : 0);
@@ -2936,6 +2990,11 @@ static void Story_HandOff(int fileNum, int leaving) {
             story["termGear"] = MM_StoryGetTermGear();
         if (leaving == ComboRando::GAME_OOT && SOH_StoryGetHyruleMask)
             story["hyruleMask"] = SOH_StoryGetHyruleMask();
+        if (leaving == ComboRando::GAME_OOT) {
+            const std::string picto = Story_HyrulePictoHex();
+            if (!picto.empty())
+                story["hyrulePicto"] = picto;
+        }
         if (leaving == ComboRando::GAME_OOT && SOH_StoryDepartureEntrance) {
             const int e = SOH_StoryDepartureEntrance();
             if (e >= 0)
@@ -3409,6 +3468,8 @@ int main(int argc, char** argv) {
     MM_StorySetTermGear = (FnSetInt)GetSym(mmModule, "MM_StorySetTermGear");
     SOH_StoryGetHyruleMask = (FnGetInt)GetSym(sohModule, "SOH_StoryGetHyruleMask");
     SOH_StorySetHyruleMask = (FnSetInt)GetSym(sohModule, "SOH_StorySetHyruleMask");
+    SOH_StoryGetHyrulePicto = (FnGetBytes)GetSym(sohModule, "SOH_StoryGetHyrulePicto");
+    SOH_StorySetHyrulePicto = (FnSetBytes)GetSym(sohModule, "SOH_StorySetHyrulePicto");
     SOH_DumpRandoStaticData = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoStaticData");
     MM_DumpRandoStaticData = (FnDumpData)GetSym(mmModule, "MM_DumpRandoStaticData");
     SOH_DumpRandoSettings = (FnDumpData)GetSym(sohModule, "SOH_DumpRandoSettings");
