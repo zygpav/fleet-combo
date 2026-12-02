@@ -217,6 +217,11 @@ s32 ComboForm_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3
         rot->z += d[2];
     }
     Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, data);
+    // The form skeletons' own sheath limb holds the human's sheath and shield; Termina draws nothing
+    // there for the Fierce Deity, Goron and Zora (gPlayerSheath1xDLs), only the Deku's flower.
+    if (limbIndex == PLAYER_LIMB_SHEATH && form != FORM_DEKU) {
+        keep = nullptr;
+    }
     *dList = RoutedToMM(keep);
     return false;
 }
