@@ -216,7 +216,23 @@ s32 ComboForm_OverrideLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3
         rot->y += d[1];
         rot->z += d[2];
     }
+    const Vec3f before = *pos;
     Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, data);
+    Player* player = (Player*)data;
+    if (limbIndex == PLAYER_LIMB_ROOT && form >= 0 && player->unk_6C2 == 0) {
+        // Hyrule scales the child's root motion by 0.64 (the adult's not at all); Termina's forms stand
+        // at their own height (ageProperties->unk_08: Goron 0.74, Zora 1.0, Deku 0.3; Fierce Deity 1.0),
+        // under the same movement-flag rules.
+        static const f32 kRootScale[] = { 1.0f, 0.74f, 1.0f, 0.3f };
+        const f32 k = kRootScale[form];
+        if (!(player->skelAnime.movementFlags & 4) || (player->skelAnime.movementFlags & 1)) {
+            pos->x = before.x * k;
+            pos->z = before.z * k;
+        }
+        if (!(player->skelAnime.movementFlags & 4) || (player->skelAnime.movementFlags & 2)) {
+            pos->y = before.y * k - player->unk_6C4;
+        }
+    }
     // The form skeletons' own sheath limb holds the human's sheath and shield; Termina draws nothing
     // there for the Fierce Deity, Goron and Zora (gPlayerSheath1xDLs), only the Deku's flower.
     if (limbIndex == PLAYER_LIMB_SHEATH && form != FORM_DEKU) {
