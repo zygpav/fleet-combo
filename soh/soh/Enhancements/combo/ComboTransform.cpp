@@ -236,6 +236,9 @@ void ComboForm_PostLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* 
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+extern "C" void* sEyeTextures[2][8];
+extern "C" void* sMouthTextures[2][4];
+
 // Player_DrawGameplay: draw Link as the form he is in. Returns 0 when he isn't transformed.
 extern "C" s32 Combo_FormDraw(PlayState* play, Player* player, s32 lod) {
     EnsureHooks();
@@ -262,6 +265,10 @@ extern "C" s32 Combo_FormDraw(PlayState* play, Player* player, s32 lod) {
                           ComboForm_OverrideLimbDraw, ComboForm_PostLimbDraw, player,
                           model.lodLimbs ? lod : 0);
     gSPComboRMPop(POLY_OPA_DISP++);
+    // Leave segments 8 and 9 as Hyrule's own Link draw would (his eyes and mouth): a Termina path left
+    // there is read, outside the bracket, as raw texture data by whatever else in the scene uses them.
+    gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)SEGMENTED_TO_VIRTUAL(sEyeTextures[gSaveContext.linkAge][0]));
+    gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)SEGMENTED_TO_VIRTUAL(sMouthTextures[gSaveContext.linkAge][0]));
 
     if (sFlash > 0) {
         // The change's flash, over the whole screen for a moment.
