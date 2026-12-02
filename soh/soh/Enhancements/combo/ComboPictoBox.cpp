@@ -62,15 +62,6 @@ bool sKeptValid = false;
 
 CustomMessage sKeepMsg;
 
-void Trace(const char* fmt, int a = 0, int b = 0) {
-    FILE* f = fopen("logs/combo_picto.log", "a");
-    if (f != nullptr) {
-        fprintf(f, fmt, a, b);
-        fputc('\n', f);
-        fclose(f);
-    }
-}
-int sLastTracedDraw = -1;
 
 bool OnButton() {
     return gComboStoryMode && sButton >= 1 && sButton <= 3 && gSaveContext.equips.buttonItems[sButton] == kUnderlying;
@@ -154,7 +145,6 @@ void Raise(PlayState* play, Player* player) {
     }
     player->unk_6AD = 1; // Hyrule's first-person look (Player_ActionHandler_0 -> 13)
     sState = PB_LENS;
-    Trace("raise");
     Sfx_PlaySfxCentered(NA_SE_SY_CAMERA_ZOOM_DOWN);
 }
 
@@ -235,41 +225,28 @@ void ComboPicto_DrawStrips(GraphicsContext* gfxCtx, int top) {
 }
 
 void ComboPicto_DrawFocusFrame(GraphicsContext* gfxCtx) {
-    static const s16 kCorner[4][2] = { { 80, 60 }, { 220, 60 }, { 80, 160 }, { 220, 160 } };
-    static const s16 kCornerST[4][2] = { { 0, 0 }, { 512, 0 }, { 0, 512 }, { 512, 512 } };
-
+    // Termina's focus frame: four corner brackets (where its focus border texture sits, 80,60 - 236,176)
+    // and a small centre cross, in its pale yellow.
+    static const s16 kL = 80, kT = 60, kR = 236, kB = 176, kArm = 14, kW = 2;
     OPEN_DISPS(gfxCtx);
     Gfx_SetupDL_39Overlay(gfxCtx);
-    gDPSetAlphaCompare(OVERLAY_DISP++, G_AC_THRESHOLD);
+    gDPPipeSync(OVERLAY_DISP++);
     gDPSetRenderMode(OVERLAY_DISP++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
-    gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-    gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 155, 255);
-
-    gSPComboRMPush(OVERLAY_DISP++, "mm");
-    gDPLoadTextureBlock_4b(OVERLAY_DISP++, "__OTR__interface/parameter_static/gPictoBoxFocusBorderTex", G_IM_FMT_IA,
-                           16, 16, 0, G_TX_MIRROR | G_TX_WRAP, G_TX_MIRROR | G_TX_WRAP, 4, 4, G_TX_NOLOD, G_TX_NOLOD);
-    gSPComboRMPop(OVERLAY_DISP++);
-    for (int i = 0; i < 4; i++) {
-        gSPTextureRectangle(OVERLAY_DISP++, kCorner[i][0] << 2, kCorner[i][1] << 2, (kCorner[i][0] + 16) << 2,
-                            (kCorner[i][1] + 16) << 2, G_TX_RENDERTILE, kCornerST[i][0], kCornerST[i][1], 1 << 10,
-                            1 << 10);
-    }
-
-    gSPComboRMPush(OVERLAY_DISP++, "mm");
-    gDPLoadTextureBlock_4b(OVERLAY_DISP++, "__OTR__interface/parameter_static/gPictoBoxFocusIconTex", G_IM_FMT_I, 32,
-                           16, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
-                           G_TX_NOLOD, G_TX_NOLOD);
-    gSPComboRMPop(OVERLAY_DISP++);
-    gSPTextureRectangle(OVERLAY_DISP++, 142 << 2, 108 << 2, (142 + 32) << 2, (108 + 16) << 2, G_TX_RENDERTILE, 0, 0,
-                        1 << 10, 1 << 10);
-
-    gSPComboRMPush(OVERLAY_DISP++, "mm");
-    gDPLoadTextureBlock_4b(OVERLAY_DISP++, "__OTR__interface/parameter_static/gPictoBoxFocusTextTex", G_IM_FMT_I, 32,
-                           8, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
-                           G_TX_NOLOD, G_TX_NOLOD);
-    gSPComboRMPop(OVERLAY_DISP++);
-    gSPTextureRectangle(OVERLAY_DISP++, 204 << 2, 177 << 2, (204 + 32) << 2, (177 + 8) << 2, G_TX_RENDERTILE, 0, 0,
-                        1 << 10, 1 << 10);
+    gDPSetCombineMode(OVERLAY_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 155, 220);
+    // top-left, top-right, bottom-left, bottom-right
+    gDPFillRectangle(OVERLAY_DISP++, kL, kT, kL + kArm, kT + kW);
+    gDPFillRectangle(OVERLAY_DISP++, kL, kT, kL + kW, kT + kArm);
+    gDPFillRectangle(OVERLAY_DISP++, kR - kArm, kT, kR, kT + kW);
+    gDPFillRectangle(OVERLAY_DISP++, kR - kW, kT, kR, kT + kArm);
+    gDPFillRectangle(OVERLAY_DISP++, kL, kB - kW, kL + kArm, kB);
+    gDPFillRectangle(OVERLAY_DISP++, kL, kB - kArm, kL + kW, kB);
+    gDPFillRectangle(OVERLAY_DISP++, kR - kArm, kB - kW, kR, kB);
+    gDPFillRectangle(OVERLAY_DISP++, kR - kW, kB - kArm, kR, kB);
+    // centre
+    gDPFillRectangle(OVERLAY_DISP++, 154, 117, 166, 119);
+    gDPFillRectangle(OVERLAY_DISP++, 159, 112, 161, 124);
+    gDPPipeSync(OVERLAY_DISP++);
     CLOSE_DISPS(gfxCtx);
 }
 
@@ -280,10 +257,6 @@ void ComboPicto_Draw() {
         return;
     }
     GraphicsContext* gfxCtx = play->state.gfxCtx;
-    if (sLastTracedDraw != (int)sState) {
-        sLastTracedDraw = (int)sState;
-        Trace("draw state %d", (int)sState);
-    }
     switch (sState) {
         case PB_SHOOT: {
             OPEN_DISPS(gfxCtx);
