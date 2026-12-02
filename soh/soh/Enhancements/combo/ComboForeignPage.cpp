@@ -355,6 +355,22 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
         it = sRouted.emplace(sDrawnMask, std::string("__OTR__@mm:") + path).first;
     }
     OPEN_DISPS(play->state.gfxCtx);
+    // Segments some of Termina's mask models call into, which Termina's mask drawing sets up
+    // (Player_DrawBlastMask, _CouplesMask, _GreatFairysMask...): plain defaults here, or the renderer reads
+    // whatever those segments last held.
+    static Gfx sSegNothing[] = { gsSPEndDisplayList() };
+    static Gfx sSegEnvOpaque[] = { gsDPSetEnvColor(0, 0, 0, 255), gsSPEndDisplayList() };
+    static Mtx sSegIdentity[8];
+    static bool sSegIdentityReady = false;
+    if (!sSegIdentityReady) {
+        for (int i = 0; i < 8; i++) {
+            sSegIdentity[i] = gMtxClear;
+        }
+        sSegIdentityReady = true;
+    }
+    gSPSegment(POLY_OPA_DISP++, 0x08, sSegNothing);
+    gSPSegment(POLY_OPA_DISP++, 0x09, sSegEnvOpaque);
+    gSPSegment(POLY_OPA_DISP++, 0x0B, sSegIdentity);
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)it->second.c_str());
     CLOSE_DISPS(play->state.gfxCtx);
