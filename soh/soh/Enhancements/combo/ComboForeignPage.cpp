@@ -368,9 +368,9 @@ extern "C" void Combo_StoryDrawWornMask(PlayState* play, Player* player) {
         }
         sSegIdentityReady = true;
     }
-    gSPSegment(POLY_OPA_DISP++, 0x08, sSegNothing);
-    gSPSegment(POLY_OPA_DISP++, 0x09, sSegEnvOpaque);
-    gSPSegment(POLY_OPA_DISP++, 0x0B, sSegIdentity);
+    gSPSegment(POLY_OPA_DISP++, 0x08, (uintptr_t)sSegNothing);
+    gSPSegment(POLY_OPA_DISP++, 0x09, (uintptr_t)sSegEnvOpaque);
+    gSPSegment(POLY_OPA_DISP++, 0x0B, (uintptr_t)sSegIdentity);
     gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)it->second.c_str());
     CLOSE_DISPS(play->state.gfxCtx);
